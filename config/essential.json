@@ -387,12 +387,6 @@
           "Type": "DWord",
           "OriginalValue": "1"
         }
-      ],
-      "InvokeScript": [
-        "Stop-Process -Name explorer -Force"
-      ],
-      "UndoScript": [
-        "Stop-Process -Name explorer -Force"
       ]
     },
     "WPFToggleLongPaths": {
@@ -561,42 +555,44 @@
         }
       ],
       "InvokeScript": [
-        "# Deshabilitar envio automatico de muestras en Defender",
-        "Set-MpPreference -SubmitSamplesConsent 2",
-        "# Deshabilitar servicio DiagTrack",
-        "Set-Service -Name diagtrack -StartupType Disabled",
-        "# Deshabilitar servicio de reporte de errores",
-        "Set-Service -Name wermgr -StartupType Disabled",
-        "# Desactivar telemetria de PowerShell 7",
+        "Set-MpPreference -SubmitSamplesConsent 2 -ErrorAction SilentlyContinue",
+        "if (Get-Service -Name diagtrack -ErrorAction SilentlyContinue) { Set-Service -Name diagtrack -StartupType Disabled -ErrorAction SilentlyContinue }",
+        "if (Get-Service -Name WerSvc -ErrorAction SilentlyContinue) { Set-Service -Name WerSvc -StartupType Disabled -ErrorAction SilentlyContinue }",
         "[Environment]::SetEnvironmentVariable('POWERSHELL_TELEMETRY_OPTOUT', '1', 'Machine')",
         "Remove-ItemProperty -Path \"HKCU:\\Software\\Microsoft\\Siuf\\Rules\" -Name PeriodInNanoSeconds -ErrorAction SilentlyContinue"
       ],
       "UndoScript": [
-        "Set-MpPreference -SubmitSamplesConsent 1",
-        "Set-Service -Name diagtrack -StartupType Automatic",
-        "Set-Service -Name wermgr -StartupType Automatic",
+        "Set-MpPreference -SubmitSamplesConsent 1 -ErrorAction SilentlyContinue",
+        "if (Get-Service -Name diagtrack -ErrorAction SilentlyContinue) { Set-Service -Name diagtrack -StartupType Automatic -ErrorAction SilentlyContinue }",
+        "if (Get-Service -Name WerSvc -ErrorAction SilentlyContinue) { Set-Service -Name WerSvc -StartupType Manual -ErrorAction SilentlyContinue }",
         "[Environment]::SetEnvironmentVariable('POWERSHELL_TELEMETRY_OPTOUT', '', 'Machine')"
       ]
     },
     "WPFTweaksWidget": {
-      "nombre": "Remover panel de Widgets y Noticias de la barra de tareas",
-      "descripcion": "Desinstala los paquetes MicrosoftWindows.Client.WebExperience y WidgetsPlatformRuntime para eliminar el panel de noticias y clima de la barra de tareas de Windows 11.",
+      "nombre": "Desactivar panel de Widgets y Noticias de la barra de tareas",
+      "descripcion": "Desactiva el servicio y panel de Widgets/Noticias (AllowNewsAndInterests y TaskbarDa) mediante directivas del Registro sin necesidad de matar el proceso Explorer ni desinstalar paquetes de sistema de forma destructiva.",
       "categoria_riesgo": "RiesgoMedio",
-      "advertencia_riesgo": "Elimina permanentemente el botón del clima y noticias de la barra de tareas. En Windows 11 23H2 y 24H2 puede remover contenido dinámico de la pantalla de bloqueo. (Nota: el script original requería una función interna de WinUtil que fue reemplazada por reinicio directo de Explorer).",
+      "advertencia_riesgo": "Oculta y desactiva el panel del clima y noticias de la barra de tareas de Windows 10 y 11. Es 100% reversible al instante.",
       "fuente_original": {
         "id": "WPFTweaksWidget",
         "autor": "Chris Titus Tech (WinUtil)",
         "link": "https://winutil.christitus.com/code-reference/tweaks/essential-tweaks/widgets"
       },
-      "InvokeScript": [
-        "Get-Process *Widget* -ErrorAction SilentlyContinue | Stop-Process -Force",
-        "Get-AppxPackage Microsoft.WidgetsPlatformRuntime -AllUsers -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue",
-        "Get-AppxPackage MicrosoftWindows.Client.WebExperience -AllUsers -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue",
-        "Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue"
-      ],
-      "UndoScript": [
-        "winget install 9MSSGKG348SP --accept-package-agreements --accept-source-agreements",
-        "Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue"
+      "registry": [
+        {
+          "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Dsh",
+          "Name": "AllowNewsAndInterests",
+          "Value": "0",
+          "Type": "DWord",
+          "OriginalValue": "<RemoveEntry>"
+        },
+        {
+          "Path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "Name": "TaskbarDa",
+          "Value": "0",
+          "Type": "DWord",
+          "OriginalValue": "1"
+        }
       ]
     },
     "WPFTweaksServices": {
@@ -672,13 +668,13 @@
       ]
     },
     "WPFTweaksWindowsAI": {
-      "nombre": "Desactivar y desinstalar componentes de IA de Windows (Copilot, Recall)",
-      "descripcion": "Remueve Copilot, desactiva Recall y deshabilita servicios de procesamiento de IA.",
+      "nombre": "Desactivar componentes de IA de Windows (Copilot y Recall via GPO)",
+      "descripcion": "Desactiva Windows Copilot, el análisis de capturas de Recall (DisableAIDataAnalysis) y las funciones de IA en el Bloc de notas mediante directivas oficiales de grupo (GPO) sin eliminar Microsoft OfficeHub ni bloquear la interfaz con DISM.",
       "categoria_riesgo": "RiesgoCritico",
-      "advertencia_riesgo": "IMPACTO EN APPS ASOCIADAS. El script original desinstala también el paquete Microsoft.MicrosoftOfficeHub (el portal oficial unificado de Microsoft 365 / Office) y crea claves 'EndOfLife' en el registro que pueden provocar errores de validación de paquetes en Windows Update en versiones 24H2+.",
+      "advertencia_riesgo": "Deshabilita el asistente Copilot integrado en Windows y el análisis de actividad de Recall. A diferencia del script destructivo original, conserva intacto Microsoft OfficeHub y es 100% reversible al instante.",
       "fuente_original": {
         "id": "WPFTweaksWindowsAI",
-        "autor": "Chris Titus Tech (WinUtil)",
+        "autor": "Chris Titus Tech (WinUtil) - Adaptado a GPO Segura por SysVanguard",
         "link": "https://winutil.christitus.com/code-reference/tweaks/advanced-tweaks/windowsai"
       },
       "registry": [
@@ -695,18 +691,34 @@
           "Value": "1",
           "Type": "DWord",
           "OriginalValue": "<RemoveEntry>"
+        },
+        {
+          "Path": "HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+          "Name": "TurnOffWindowsCopilot",
+          "Value": "1",
+          "Type": "DWord",
+          "OriginalValue": "<RemoveEntry>"
+        },
+        {
+          "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+          "Name": "TurnOffWindowsCopilot",
+          "Value": "1",
+          "Type": "DWord",
+          "OriginalValue": "<RemoveEntry>"
+        },
+        {
+          "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+          "Name": "DisableAIDataAnalysis",
+          "Value": "1",
+          "Type": "DWord",
+          "OriginalValue": "<RemoveEntry>"
         }
       ],
       "InvokeScript": [
-        "$Appx = (Get-AppxPackage MicrosoftWindows.Client.CoreAI).PackageFullName",
-        "$Sid = (Get-LocalUser $Env:UserName).Sid.Value",
-        "New-Item \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Appx\\AppxAllUserStore\\EndOfLife\\$Sid\\$Appx\" -Force -ErrorAction SilentlyContinue",
-        "Get-AppxPackage -AllUsers \"*Copilot*\" -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue",
-        "winget uninstall -e --name \"Copilot\" --silent --force --accept-source-agreements 2>$null",
-        "Get-AppxPackage -AllUsers Microsoft.MicrosoftOfficeHub -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue",
-        "if ($Appx) { Remove-AppxPackage $Appx -ErrorAction SilentlyContinue }",
-        "Set-Service -Name WSAIFabricSvc -StartupType Disabled -ErrorAction SilentlyContinue",
-        "Disable-WindowsOptionalFeature -FeatureName Recall -Online -NoRestart -ErrorAction SilentlyContinue"
+        "if (Get-Service -Name WSAIFabricSvc -ErrorAction SilentlyContinue) { Set-Service -Name WSAIFabricSvc -StartupType Disabled -ErrorAction SilentlyContinue }"
+      ],
+      "UndoScript": [
+        "if (Get-Service -Name WSAIFabricSvc -ErrorAction SilentlyContinue) { Set-Service -Name WSAIFabricSvc -StartupType Manual -ErrorAction SilentlyContinue }"
       ]
     }
   }

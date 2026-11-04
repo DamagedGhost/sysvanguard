@@ -11,7 +11,7 @@ SysVanguard opera bajo un principio inquebrantable de separación de fases:
 1. **Sondeo y Auditoría por Etapa de Trabajo**: Diagnóstico de solo lectura estructurado según el flujo real del técnico (`[ENTRADA / Antes]`, `[SALIDA / Después]`, `[RAPIDO]` o `[A MEDIDA]`). La única acción opcional que modifica el sistema es la creación preventiva de un Punto de Restauración.
 2. **Medición de Rendimiento Pasivo (Benchmark Stand-by)**: Muestreo estadístico en reposo (CPU, RAM, temperatura y procesos de fondo) sin aplicar estrés térmico destructivo, protegiendo hardware con refrigeración comprometida.
 3. **Comparativa Estadística ("Antes vs. Ahora")**: Seguimiento automático de métricas entre la recepción del equipo (`Entrada`) y la entrega (`Salida`), con cálculo de diferencias porcentuales y gráficos de barras en el reporte HTML.
-4. **Acciones / Tweaks (BLOQUEADOS PREVENTIVAMENTE)**: Catálogo curado de 19 directivas basadas en WinUtil clasificado por nivel de riesgo. **Permanece deshabilitado por política de seguridad en el código** hasta completar validaciones de reversibilidad en laboratorio.
+4. **Gestor de Perfiles de Tweaks Reversibles ([Tweaks.psm1](file:///c:/Users/felip/Proyectos/00_PROYECTOS_CORE/sysvanguard/modules/Actions/Tweaks.psm1))**: Catálogo curado de 19 directivas basadas en WinUtil dividido en **3 Perfiles / Niveles de Riesgo** (`Seguros`, `RiesgoMedio`, `RiesgoCritico`), con detección en tiempo real del estado del sistema, respaldo automático pre-aplicación (`tweaks_state.json`) y reversión total o individual en cualquier momento.
 
 > [!IMPORTANT]
 > **Regla de oro de SysVanguard:** Una herramienta técnica jamás debe "arreglar cosas sola" sin consentimiento informado ni aplicar ajustes que puedan comprometer la estabilidad del sistema del cliente.
@@ -73,7 +73,7 @@ Presenta un tablero claro organizado según qué estás haciendo con el equipo:
 * `4) [REPOSO] Solo Benchmark Pasivo Stand-by (60s / 120s / 180s)`: Mide uso de CPU, RAM, temperatura y procesos en segundo plano, guardando en historial y comparando resultados.
 * `5) [A MEDIDA] Sondeo Personalizado (Casillas [X])`: Constructor interactivo para activar/desactivar cada módulo individualmente (`1`-`9`), elegir duración del benchmark y etiqueta de la corrida.
 * `6) [HISTORIAL] Ver Comparativa Estadística y Corridas`: Muestra en consola las últimas 10 corridas del equipo y la tabla comparativa `Antes -> Ahora` sin necesidad de correr un nuevo escaneo.
-* `7) [BLOQUEADO] Catálogo de Optimizaciones y Tweaks`: Aviso de seguridad y visor del catálogo en modo de solo lectura.
+* `7) [PERFILES] Gestor de Tweaks Reversibles (3 Niveles)`: Detecta en tiempo real qué perfiles/ajustes están activos en el equipo, respalda el estado previo en `tweaks_state.json`, y permite activar o revertir por nivel completo (`Seguros`, `RiesgoMedio`, `RiesgoCritico`), individualmente 1 por 1, o ejecutar un Rollback Total de emergencia.
 
 ### 2. Ejecución por Línea de Comandos (CLI / Desatendido)
 Tanto `sysvanguard.ps1` como el atajo `sondeo.ps1` admiten el parámetro `-Preset`:
@@ -105,12 +105,14 @@ powershell -ExecutionPolicy Bypass -File .\sondeo.ps1 -Preset BenchmarkSolo -Ben
 
 ---
 
-## Catálogo de Tweaks y Bloqueo de Seguridad (`config/essential.json`)
+## Gestor de Perfiles y Tweaks Reversibles (`config/essential.json` + `Tweaks.psm1`)
 
-El catálogo de optimizaciones toma como base las directivas de código abierto de **WinUtil** por **Chris Titus Tech** (Licencia MIT), divididas en **Seguros (12)**, **Riesgo Medio (3)** y **Riesgo Crítico (4)**.
+El catálogo de optimizaciones toma como base las directivas de código abierto de **WinUtil** por **Chris Titus Tech** (Licencia MIT), divididas en **Nivel 1: Seguros (12)**, **Nivel 2: Riesgo Medio (3)** y **Nivel 3: Riesgo Crítico (4)**.
 
-> [!CAUTION]
-> **Estado de Ejecución:** El motor en [Tweaks.psm1](file:///c:/Users/felip/Proyectos/00_PROYECTOS_CORE/sysvanguard/modules/Actions/Tweaks.psm1) mantiene la directiva `$global:SysVanguardTweaksLocked = $true`. Cualquier llamada a `Invoke-Tweak` o `Undo-Tweak` está **bloqueada en el código**.
+Para garantizar control total sobre el PC y reversibilidad ante cualquier fallo:
+- **Detección en Vivo (`Get-AllTweaksStatus`)**: Inspecciona directamente el Registro de Windows, paquetes Appx, umbrales de servicios y listas ACL para saber qué tweaks o perfiles ya están activos en el sistema (incluso si fueron aplicados previamente fuera de SysVanguard).
+- **Snapshot Pre-Aplicación (`%ProgramData%\SondeoPC\tweaks_state.json`)**: Antes de modificar cualquier clave de registro o servicio, guarda el valor original exacto que tenía el equipo para restaurarlo fielmente al desactivar el perfil.
+- **Control por Nivel, Individual o Rollback Total**: Permite activar/desactivar los 3 planes completos (sugiriendo Punto de Restauración previo), encender/apagar ajustes individuales del 1 al 19, o usar el **Botón de Reversión Total** para devolver todo a su estado original.
 
 ---
 

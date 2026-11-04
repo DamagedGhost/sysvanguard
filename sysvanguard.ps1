@@ -12,7 +12,8 @@
 param(
     [Alias("Preset")]
     [string]$PresetName = "",
-    [int]$BenchmarkSeconds = 60
+    [int]$BenchmarkSeconds = 60,
+    [switch]$Gui
 )
 
 $ScriptVersion = "0.8.0"
@@ -252,6 +253,12 @@ function Show-CustomSelector {
     } while ($tecla -ne "V")
 }
 
+# ---------- Modo directo Ventana GUI (-Gui) ----------
+if ($Gui) {
+    Show-SysVanguardGui -ScriptVersion $ScriptVersion
+    exit 0
+}
+
 # ---------- Modo no interactivo por parametro CLI (-Preset) ----------
 if ($PresetName) {
     if ($presets.Contains($PresetName)) {
@@ -282,13 +289,25 @@ function Show-MainMenu {
         Write-Host "  5) [A MEDIDA]  Sondeo Personalizado (Selector interactivo con casillas [X])" -ForegroundColor Yellow
         Write-Host "                 Activa o desactiva cada modulo, duracion de benchmark y etiqueta manualmente" -ForegroundColor DarkGray
         Write-Host ""
-        Write-Host "  --- HISTORIAL Y CATALOGO DE OPTIMIZACION ---" -ForegroundColor Cyan
+        $tweakStatus = Get-AllTweaksStatus
+        $resumenTweaks = "Sin perfiles activos"
+        if ($tweakStatus) {
+            $activosTotales = @($tweakStatus.Tweaks | Where-Object Activo).Count
+            if ($activosTotales -gt 0) {
+                $nivelesActivos = @($tweakStatus.Niveles | Where-Object { $_.Activos -gt 0 } | ForEach-Object { "$($_.Key): $($_.Activos)/$($_.Total)" }) -join ' | '
+                $resumenTweaks = "$activosTotales tweaks activos ($nivelesActivos)"
+            }
+        }
+
+        Write-Host "  --- HISTORIAL, PERFILES E INTERFAZ GRAFICA ---" -ForegroundColor Cyan
         Write-Host "  6) [HISTORIAL] Ver Comparativa Estadistica y Corridas Registradas en este Equipo" -ForegroundColor White
-        Write-Host "  7) [BLOQUEADO] Catalogo de Optimizaciones y Tweaks (Modo Solo Lectura - Seguro)" -ForegroundColor DarkGray
+        Write-Host "  7) [PERFILES]  Gestor de Tweaks Reversibles (3 Niveles: Activar / Desactivar / Revertir)" -ForegroundColor Yellow
+        Write-Host "                 Estado detectado hoy: $resumenTweaks" -ForegroundColor DarkGray
+        Write-Host "  8) [GUI BETA]  Abrir Ventana Grafica Interactiva (WPF Modo Oscuro estilo WinUtil)" -ForegroundColor Magenta
         Write-Host "  0) Salir" -ForegroundColor Red
         Write-Host ""
 
-        $opcion = (Read-Host "Selecciona una opcion (1-7, 0 para salir)").Trim()
+        $opcion = (Read-Host "Selecciona una opcion (1-8, 0 para salir)").Trim()
 
         switch ($opcion) {
             "1" {
@@ -371,43 +390,11 @@ function Show-MainMenu {
                 Read-Host | Out-Null
             }
             "7" {
-                Clear-Host
-                Write-Host "=================================================================" -ForegroundColor Red
-                Write-Host "       AVISO DE SEGURIDAD: MOTOR DE TWEAKS DESHABILITADO         " -ForegroundColor Yellow
-                Write-Host "=================================================================" -ForegroundColor Red
-                Write-Host "`nPor que esta deshabilitado:" -ForegroundColor Cyan
-                Write-Host "  Para proteger los equipos de clientes y usuarios finales, NINGUNA modificacion"
-                Write-Host "  al registro ni a los servicios de Windows se ejecutara hasta completar la fase"
-                Write-Host "  de pruebas de compatibilidad y verificacion de reversibilidad (Undo)."
-                Write-Host "`nEstado actual del catalogo:" -ForegroundColor Cyan
-                Write-Host "  - Archivo de configuracion: 'config/essential.json'"
-                Write-Host "  - Categorias definidas: Seguros (12), Riesgo Medio (3), Riesgo Critico (4)"
-                Write-Host "  - Estado de ejecucion: 100% BLOQUEADO. Cero modificaciones al sistema."
-
-                Write-Host ""
-                $verCat = Read-Host "Desea consultar el catalogo en modo SOLO LECTURA? (s/n)"
-                if ($verCat -eq 's') {
-                    $cat = Get-TweakCatalog
-                    if ($cat) {
-                        Write-Host "`n--- SEGUROS (Riesgo Bajo / Cero impacto funcional negativo) ---" -ForegroundColor Green
-                        $cat.Seguros.psobject.properties | ForEach-Object {
-                            Write-Host "  - $($_.Value.nombre)" -ForegroundColor Green
-                            Write-Host "    $($_.Value.descripcion)" -ForegroundColor DarkGray
-                        }
-                        Write-Host "`n--- RIESGO MEDIO (Efectos secundarios moderados) ---" -ForegroundColor Yellow
-                        $cat.RiesgoMedio.psobject.properties | ForEach-Object {
-                            Write-Host "  - $($_.Value.nombre)" -ForegroundColor Yellow
-                            Write-Host "    $($_.Value.descripcion)" -ForegroundColor DarkGray
-                        }
-                        Write-Host "`n--- RIESGO CRITICO (Puede romper funciones en usuarios comunes) ---" -ForegroundColor Red
-                        $cat.RiesgoCritico.psobject.properties | ForEach-Object {
-                            Write-Host "  - $($_.Value.nombre)" -ForegroundColor Red
-                            Write-Host "    PELIGRO: $($_.Value.advertencia_riesgo)" -ForegroundColor DarkRed
-                        }
-                    }
-                }
-                Write-Host "`nPresione Enter para regresar al menu principal..." -ForegroundColor DarkGray
-                Read-Host | Out-Null
+                Show-TweaksMenu
+            }
+            "8" {
+                Write-Host "`nAbriendo ventana grafica de SysVanguard (cierrala para regresar al menu de consola)..." -ForegroundColor Magenta
+                Show-SysVanguardGui -ScriptVersion $ScriptVersion
             }
             "0" {
                 Write-Host "`nSaliendo de SysVanguard. Que tenga un buen dia." -ForegroundColor Green
