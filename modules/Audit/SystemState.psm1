@@ -1,7 +1,7 @@
 <#
     SystemState.psm1
-    Estado general (uptime/activacion), inventario de programas y
-    errores criticos agrupados por causa (Proveedor+Id), no por fila cruda.
+    Estado general (uptime/activacion), auditoria de red/DNS/Proxy/hosts,
+    inventario de programas y errores criticos agrupados por causa (Proveedor+Id).
 #>
 
 function Get-SystemState {
@@ -30,6 +30,85 @@ function Get-SystemState {
     return $state
 }
 
+function Get-NetworkAndHostsAudit {
+    Write-Host "`n=== Auditoria de Red, DNS, Proxy y archivo hosts ===" -ForegroundColor Cyan
+
+    # 1. Proxy del sistema (frecuentemente secuestrado por adware/malware o restos de VPN)
+    $proxyActivo = $false
+    $proxyDetalle = "Desactivado (Conexion directa)"
+    try {
+        $inet = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction SilentlyContinue
+        if ($inet) {
+            if ($inet.ProxyEnable -eq 1 -and $inet.ProxyServer) {
+                $proxyActivo = $true
+                $proxyDetalle = "ACTIVO -> $($inet.ProxyServer)"
+            } elseif ($inet.AutoConfigURL) {
+                $proxyActivo = $true
+                $proxyDetalle = "PAC AutoConfig -> $($inet.AutoConfigURL)"
+            }
+        }
+    } catch {}
+
+    $colorProxy = if ($proxyActivo) { 'Yellow' } else { 'Green' }
+    Write-Host "Proxy del sistema: $proxyDetalle" -ForegroundColor $colorProxy
+
+    # 2. Archivo hosts (C:\Windows\System32\drivers\etc\hosts)
+    $hostsPath = "$env:SystemRoot\System32\drivers\etc\hosts"
+    $hostsEntries = @()
+    if (Test-Path $hostsPath) {
+        $rawLines = Get-Content -Path $hostsPath -ErrorAction SilentlyContinue
+        foreach ($line in $rawLines) {
+            $trimmed = $line.Trim()
+            if (-not $trimmed -or $trimmed.StartsWith('#')) { continue }
+            # Ignorar entradas estandar de localhost y Docker Desktop local
+            if ($trimmed -match '^(127\.0\.0\.1|::1)\s+(localhost|localhost\.localdomain|kubernetes\.docker\.internal)(\s+#.*)?$') { continue }
+            if ($trimmed -match '\b(host|gateway)\.docker\.internal$') { continue }
+            $hostsEntries += [PSCustomObject]@{
+                Entrada = $trimmed
+            }
+        }
+    }
+
+    $colorHosts = if ($hostsEntries.Count -gt 0) { 'Yellow' } else { 'Green' }
+    Write-Host "Archivo hosts: $($hostsEntries.Count) redireccion(es) personalizada(s) activa(s)" -ForegroundColor $colorHosts
+    if ($hostsEntries.Count -gt 0) {
+        $hostsEntries | Select-Object -First 10 | Format-Table -AutoSize | Out-Host
+        if ($hostsEntries.Count -gt 10) {
+            Write-Host "  ... y $($hostsEntries.Count - 10) redirecciones adicionales (ver tabla filtrable en el reporte HTML)." -ForegroundColor DarkGray
+        }
+    }
+
+    # 3. Adaptadores activos y servidores DNS
+    $adaptadores = @()
+    try {
+        $nics = Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=True" -ErrorAction SilentlyContinue
+        foreach ($nic in $nics) {
+            $ipv4 = @($nic.IPAddress | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }) -join ', '
+            $gw   = @($nic.DefaultIPGateway) -join ', '
+            $dns  = if ($nic.DNSServerSearchOrder) { ($nic.DNSServerSearchOrder -join ', ') } else { "Automatico / Sin DNS" }
+            $adaptadores += [PSCustomObject]@{
+                Adaptador = $nic.Description
+                IPv4      = $ipv4
+                Gateway   = $gw
+                ServidoresDNS = $dns
+            }
+        }
+    } catch {}
+
+    if ($adaptadores.Count -gt 0) {
+        $adaptadores | Format-Table -AutoSize | Out-Host
+    }
+
+    return [ordered]@{
+        ProxyActivo      = $proxyActivo
+        ProxyDetalle     = $proxyDetalle
+        HostsCustomCount = $hostsEntries.Count
+        HostsEntries     = $hostsEntries
+        Adaptadores      = $adaptadores
+        AlertaRed        = ($proxyActivo -or ($hostsEntries.Count -gt 0))
+    }
+}
+
 function Get-ProgramInventory {
     Write-Host "`n=== Inventario de programas instalados ===" -ForegroundColor Cyan
     $basePaths = @(
@@ -39,17 +118,22 @@ function Get-ProgramInventory {
     )
 
     $omitidas = 0
+    $seen = @{}
     $programs = foreach ($base in $basePaths) {
         $subkeys = Get-ChildItem -Path $base -ErrorAction SilentlyContinue
         foreach ($key in $subkeys) {
             try {
                 $props = Get-ItemProperty -LiteralPath $key.PSPath -ErrorAction Stop
                 if ($props.DisplayName) {
-                    [PSCustomObject]@{
-                        DisplayName    = $props.DisplayName
-                        DisplayVersion = $props.DisplayVersion
-                        Publisher      = $props.Publisher
-                        InstallDate    = $props.InstallDate
+                    $dedupKey = "$($props.DisplayName.Trim())|$($props.DisplayVersion)"
+                    if (-not $seen.ContainsKey($dedupKey)) {
+                        $seen[$dedupKey] = $true
+                        [PSCustomObject]@{
+                            DisplayName    = $props.DisplayName.Trim()
+                            DisplayVersion = $props.DisplayVersion
+                            Publisher      = $props.Publisher
+                            InstallDate    = $props.InstallDate
+                        }
                     }
                 }
             } catch {
@@ -58,7 +142,7 @@ function Get-ProgramInventory {
         }
     }
 
-    $programs = @($programs | Sort-Object DisplayName -Unique)
+    $programs = @($programs | Sort-Object DisplayName)
     if ($omitidas -gt 0) {
         Write-Host "Se omitieron $omitidas claves de registro ilegibles (dato corrupto)." -ForegroundColor DarkGray
     }
@@ -94,4 +178,4 @@ function Get-CriticalEvents {
     return $grouped
 }
 
-Export-ModuleMember -Function Get-SystemState, Get-ProgramInventory, Get-CriticalEvents
+Export-ModuleMember -Function Get-SystemState, Get-NetworkAndHostsAudit, Get-ProgramInventory, Get-CriticalEvents

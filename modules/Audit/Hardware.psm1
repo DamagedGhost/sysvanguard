@@ -1,18 +1,62 @@
 <#
     Hardware.psm1
-    Salud de disco, espacio libre, temperatura de CPU y bateria (si aplica).
+    Salud de disco + contadores SMART profundos (Get-StorageReliabilityCounter),
+    espacio libre en unidades logicas, temperatura de CPU y bateria (si aplica).
     La temperatura via WMI (MSAcpi_ThermalZoneTemperature) no esta disponible
-    en todos los fabricantes; si el driver no la expone, se omite silenciosamente.
+    en todos los fabricantes; si el driver no la expone, se usa o complementa
+    con la temperatura SMART de los discos o se omite silenciosamente.
 #>
 
 function Get-HardwareStatus {
-    Write-Host "`n=== Estado de hardware ===" -ForegroundColor Cyan
+    Write-Host "`n=== Estado de hardware y SMART ===" -ForegroundColor Cyan
 
-    # ---------- Discos: salud + espacio libre ----------
-    $physicalDisks = Get-PhysicalDisk | Select-Object FriendlyName, MediaType, HealthStatus, OperationalStatus
+    # ---------- Discos fisicos + Contadores SMART ----------
+    $rawPhysical = @(Get-PhysicalDisk -ErrorAction SilentlyContinue)
+    $disks = foreach ($d in $rawPhysical) {
+        $smart = $null
+        try {
+            $smart = Get-StorageReliabilityCounter -PhysicalDisk $d -ErrorAction SilentlyContinue
+        } catch {}
 
-    $logicalDisks = Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue | ForEach-Object {
-        if ($_.Used -ne $null -and $_.Free -ne $null) {
+        $tempDisco   = if ($smart -and $null -ne $smart.Temperature -and $smart.Temperature -gt 0) { "$($smart.Temperature) C" } else { "N/D" }
+        $wearDisco   = if ($smart -and $null -ne $smart.Wear -and $smart.Wear -ge 0) { "$($smart.Wear)%" } else { "N/D" }
+        $horasUso    = if ($smart -and $null -ne $smart.PowerOnHours) { $smart.PowerOnHours } else { "N/D" }
+        $errLectura  = if ($smart -and $null -ne $smart.ReadErrorsUncorrected) { $smart.ReadErrorsUncorrected } elseif ($smart -and $null -ne $smart.ReadErrorsTotal) { $smart.ReadErrorsTotal } else { 0 }
+        $errEscritura= if ($smart -and $null -ne $smart.WriteErrorsUncorrected) { $smart.WriteErrorsUncorrected } elseif ($smart -and $null -ne $smart.WriteErrorsTotal) { $smart.WriteErrorsTotal } else { 0 }
+
+        $alertaSmart = (
+            ($d.HealthStatus -ne 'Healthy') -or
+            ($errLectura -is [int] -and $errLectura -gt 0) -or
+            ($errEscritura -is [int] -and $errEscritura -gt 0) -or
+            ($smart -and $null -ne $smart.Wear -and $smart.Wear -ge 80) -or
+            ($smart -and $null -ne $smart.Temperature -and $smart.Temperature -ge 65)
+        )
+
+        [PSCustomObject]@{
+            FriendlyName      = $d.FriendlyName
+            MediaType         = $d.MediaType
+            SizeGB            = if ($d.Size -gt 0) { [math]::Round($d.Size / 1GB, 1) } else { $null }
+            HealthStatus      = $d.HealthStatus
+            OperationalStatus = ($d.OperationalStatus -join ', ')
+            TempSMART         = $tempDisco
+            DesgasteSSD       = $wearDisco
+            HorasUso          = $horasUso
+            ErroresLectura    = $errLectura
+            ErroresEscritura  = $errEscritura
+            AlertaSMART       = $alertaSmart
+        }
+    }
+
+    $disks | Select-Object FriendlyName, MediaType, SizeGB, HealthStatus, TempSMART, DesgasteSSD, HorasUso, ErroresLectura, AlertaSMART | Format-Table -AutoSize | Out-Host
+
+    $discosConAlerta = @($disks | Where-Object AlertaSMART)
+    if ($discosConAlerta.Count -gt 0) {
+        Write-Host "ATENCION: $($discosConAlerta.Count) disco(s) presentan alertas de salud o contadores SMART degradados." -ForegroundColor Yellow
+    }
+
+    # ---------- Espacio libre en unidades logicas ----------
+    $logicalDisks = @(Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue | ForEach-Object {
+        if ($null -ne $_.Used -and $null -ne $_.Free) {
             $total = $_.Used + $_.Free
             $pctLibre = if ($total -gt 0) { [math]::Round(($_.Free / $total) * 100, 1) } else { $null }
             [PSCustomObject]@{
@@ -22,17 +66,12 @@ function Get-HardwareStatus {
                 PctLibre = $pctLibre
             }
         }
-    }
-
-    # Enriquecer physicalDisks con el PctLibre de la unidad correspondiente no es directo
-    # (PhysicalDisk no mapea directamente a letra). Mostramos las dos tablas por separado.
-    $disks = $physicalDisks
-    $disks | Format-Table -AutoSize | Out-Host
+    })
 
     Write-Host "Espacio en unidades logicas:" -ForegroundColor Cyan
     $logicalDisks | Format-Table -AutoSize | Out-Host
 
-    $discosLlenos = @($logicalDisks | Where-Object { $_.PctLibre -ne $null -and $_.PctLibre -lt 10 })
+    $discosLlenos = @($logicalDisks | Where-Object { $null -ne $_.PctLibre -and $_.PctLibre -lt 10 })
     if ($discosLlenos.Count -gt 0) {
         Write-Host "ATENCION: $($discosLlenos.Count) unidad(es) con menos del 10% de espacio libre." -ForegroundColor Yellow
     }

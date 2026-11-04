@@ -1,8 +1,7 @@
 <#
     Report.psm1
     Historial local por equipo + comparativa estadistica (Antes vs. Despues) + reporte HTML.
-    Las secciones se generan dinamicamente segun que llaves existan en
-    $data: si un preset no corrio Defender, no aparece un header vacio.
+    Soporta etiquetado por etapa de trabajo (Entrada/Antes, Salida/Despues, Rapido, Benchmark, Personalizado).
 #>
 
 function Get-Semaforo($ok, $textoOk, $textoWarn, $textoFail, $isWarn) {
@@ -11,8 +10,17 @@ function Get-Semaforo($ok, $textoOk, $textoWarn, $textoFail, $isWarn) {
     else { return @{ Clase = 'fail'; Texto = $textoFail } }
 }
 
+function Get-DefaultHistoryPath {
+    $primary = "$env:ProgramData\SondeoPC\historial.json"
+    if (Test-Path $primary) { return $primary }
+    $fallback = Join-Path $env:TEMP "SondeoPC\historial.json"
+    if (Test-Path $fallback) { return $fallback }
+    return $primary
+}
+
 function Get-HistoryEntries($historyPath) {
-    if (-not $historyPath -or -not (Test-Path $historyPath)) { return @() }
+    if (-not $historyPath) { $historyPath = Get-DefaultHistoryPath }
+    if (-not (Test-Path $historyPath)) { return @() }
     try {
         $parsed = Get-Content $historyPath -Raw -Encoding UTF8 | ConvertFrom-Json
         $flatten = {
@@ -32,7 +40,7 @@ function Get-HistoryEntries($historyPath) {
     }
 }
 
-function Save-History($data, $scriptVersion) {
+function Save-History($data, $scriptVersion, [string]$etiqueta = "General") {
     $dir = "$env:ProgramData\SondeoPC"
     New-Item -Path $dir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
     $historyPath = "$dir\historial.json"
@@ -53,15 +61,19 @@ function Save-History($data, $scriptVersion) {
         $tempActual = $data.Hardware.TempCPU
     }
 
+    $etiquetaFinal = if ($data.Contains('Etiqueta') -and $data.Etiqueta) { $data.Etiqueta } else { $etiqueta }
+
     $entry = [ordered]@{
         Fecha             = (Get-Date).ToString('s')
         Equipo            = $env:COMPUTERNAME
         VersionScript     = $scriptVersion
+        Etiqueta          = $etiquetaFinal
         AmenazasDefender  = if ($data.Contains('Defender') -and $null -ne $data.Defender.Threats) { @($data.Defender.Threats).Count } else { $null }
         UptimeDias        = if ($data.Contains('SystemState') -and $null -ne $data.SystemState) { $data.SystemState.UptimeDias } else { $null }
         DesgasteBateria   = if ($data.Contains('Hardware') -and $null -ne $data.Hardware) { $data.Hardware.WearPct } else { $null }
         ItemsSospechosos  = if ($data.Contains('Persistence') -and $null -ne $data.Persistence) { @($data.Persistence | Where-Object Sospechoso).Count } else { $null }
         EventosCriticos   = if ($data.Contains('CriticalEvents') -and $null -ne $data.CriticalEvents) { @($data.CriticalEvents).Count } else { $null }
+        HostsRedirecciones= if ($data.Contains('NetworkAudit') -and $null -ne $data.NetworkAudit) { $data.NetworkAudit.HostsCustomCount } else { $null }
         EspacioLibreC_GB  = $espacioLibreSysGB
         TempCpu           = $tempActual
         CpuReposoPromedio = if ($data.Contains('Benchmark') -and $null -ne $data.Benchmark) { $data.Benchmark.CpuPromedio } else { $null }
@@ -77,7 +89,6 @@ function Save-History($data, $scriptVersion) {
     try {
         ($history | ConvertTo-Json -Depth 4) | Out-File -FilePath $historyPath -Encoding UTF8 -ErrorAction Stop
     } catch {
-        # Fallback en caso de ejecucion de prueba sin permisos de escritura en ProgramData
         $fallbackDir = Join-Path $env:TEMP "SondeoPC"
         New-Item -Path $fallbackDir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
         $historyPath = Join-Path $fallbackDir "historial.json"
@@ -86,31 +97,35 @@ function Save-History($data, $scriptVersion) {
         ($history | ConvertTo-Json -Depth 4) | Out-File -FilePath $historyPath -Encoding UTF8
     }
 
-    Write-Host "Historial actualizado: $historyPath ($($history.Count) corridas registradas)"
+    Write-Host "Historial actualizado [$etiquetaFinal]: $historyPath ($($history.Count) corridas registradas)"
     return $historyPath
 }
 
 function Get-ComparisonData($history) {
     <#
-        Compara la ultima corrida ($history[-1]) contra la corrida previa mas reciente
-        y contra la linea base inicial para cada metrica disponible.
+        Compara la ultima corrida ($history[-1]) contra la medicion de referencia previa.
+        Si existe una corrida etiquetada como 'Entrada*' anterior, se fija como Linea Base.
+        Si la corrida actual es 'Salida*', se compara directamente contra la ultima 'Entrada*'
+        (o contra la corrida inmediata anterior si no hubo etiqueta 'Entrada').
     #>
     if (-not $history -or $history.Count -lt 2) { return @() }
 
     $actual = $history[-1]
     $anteriores = @($history[0..($history.Count - 2)])
+    $esSalida = ($actual.PSObject.Properties['Etiqueta'] -and $actual.Etiqueta -like 'Salida*')
 
     $metricasDef = @(
-        @{ Prop = 'CpuReposoPromedio'; Nombre = 'CPU en reposo (promedio)'; Unidad = '%';       MenorEsMejor = $true }
-        @{ Prop = 'CpuReposoMaximo';   Nombre = 'CPU en reposo (pico max)'; Unidad = '%';       MenorEsMejor = $true }
-        @{ Prop = 'RamUsoGB';          Nombre = 'Memoria RAM en uso';       Unidad = ' GB';     MenorEsMejor = $true }
-        @{ Prop = 'RamUsoPctPromedio'; Nombre = 'Ocupacion de RAM';         Unidad = '%';       MenorEsMejor = $true }
-        @{ Prop = 'ProcesosPromedio';  Nombre = 'Procesos en 2do plano';    Unidad = '';        MenorEsMejor = $true }
-        @{ Prop = 'TempCpu';           Nombre = 'Temperatura CPU';          Unidad = ' C';      MenorEsMejor = $true }
-        @{ Prop = 'EspacioLibreC_GB';  Nombre = 'Espacio libre en disco';   Unidad = ' GB';     MenorEsMejor = $false }
-        @{ Prop = 'ItemsSospechosos';  Nombre = 'Arranque sin firma valida';Unidad = ' items';  MenorEsMejor = $true }
-        @{ Prop = 'AmenazasDefender';  Nombre = 'Amenazas en Defender';     Unidad = '';        MenorEsMejor = $true }
-        @{ Prop = 'EventosCriticos';   Nombre = 'Causas de error critico';  Unidad = '';        MenorEsMejor = $true }
+        @{ Prop = 'CpuReposoPromedio';  Nombre = 'CPU en reposo (promedio)'; Unidad = '%';       MenorEsMejor = $true }
+        @{ Prop = 'CpuReposoMaximo';    Nombre = 'CPU en reposo (pico max)'; Unidad = '%';       MenorEsMejor = $true }
+        @{ Prop = 'RamUsoGB';           Nombre = 'Memoria RAM en uso';       Unidad = ' GB';     MenorEsMejor = $true }
+        @{ Prop = 'RamUsoPctPromedio';  Nombre = 'Ocupacion de RAM';         Unidad = '%';       MenorEsMejor = $true }
+        @{ Prop = 'ProcesosPromedio';   Nombre = 'Procesos en 2do plano';    Unidad = '';        MenorEsMejor = $true }
+        @{ Prop = 'TempCpu';            Nombre = 'Temperatura CPU';          Unidad = ' C';      MenorEsMejor = $true }
+        @{ Prop = 'EspacioLibreC_GB';   Nombre = 'Espacio libre en disco';   Unidad = ' GB';     MenorEsMejor = $false }
+        @{ Prop = 'ItemsSospechosos';   Nombre = 'Arranque con alerta/sin firma'; Unidad = ' items'; MenorEsMejor = $true }
+        @{ Prop = 'HostsRedirecciones'; Nombre = 'Redirecciones en hosts';   Unidad = '';        MenorEsMejor = $true }
+        @{ Prop = 'AmenazasDefender';   Nombre = 'Amenazas en Defender';     Unidad = '';        MenorEsMejor = $true }
+        @{ Prop = 'EventosCriticos';    Nombre = 'Causas de error critico';  Unidad = '';        MenorEsMejor = $true }
     )
 
     $comparaciones = @()
@@ -119,12 +134,13 @@ function Get-ComparisonData($history) {
         $valActual = if ($actual.PSObject.Properties[$propName]) { $actual.$propName } else { $null }
         if ($null -eq $valActual) { continue }
 
-        # Buscar la corrida previa mas reciente que tenga esta metrica no nula
         $candidatos = @($anteriores | Where-Object { $_.PSObject.Properties[$propName] -and $null -ne $_.$propName })
         if ($candidatos.Count -eq 0) { continue }
 
-        $previo  = $candidatos[-1]
-        $inicial = $candidatos[0]
+        # Buscar si hay alguna corrida marcada como "Entrada*" entre los candidatos
+        $candidatosEntrada = @($candidatos | Where-Object { $_.PSObject.Properties['Etiqueta'] -and $_.Etiqueta -like 'Entrada*' })
+        $inicial = if ($candidatosEntrada.Count -gt 0) { $candidatosEntrada[-1] } else { $candidatos[0] }
+        $previo  = if ($esSalida -and $candidatosEntrada.Count -gt 0) { $candidatosEntrada[-1] } else { $candidatos[-1] }
 
         $valAntes = [double]$previo.$propName
         $valAhora = [double]$valActual
@@ -153,12 +169,13 @@ function Get-ComparisonData($history) {
 
         $fechaAntesCorta = $previo.Fecha
         try { $fechaAntesCorta = ([datetime]$previo.Fecha).ToString('dd/MM HH:mm') } catch {}
+        $etqAntes = if ($previo.PSObject.Properties['Etiqueta'] -and $previo.Etiqueta) { $previo.Etiqueta } else { "Previa" }
 
         $comparaciones += [PSCustomObject]@{
             Metrica      = $m.Nombre
             Prop         = $propName
             Antes        = "$valAntes$($m.Unidad)"
-            FechaAntes   = $fechaAntesCorta
+            FechaAntes   = "$etqAntes - $fechaAntesCorta"
             Ahora        = "$valAhora$($m.Unidad)"
             ValAntesNum  = $valAntes
             ValAhoraNum  = $valAhora
@@ -175,22 +192,26 @@ function Get-ComparisonData($history) {
 function Show-ConsoleComparison($historyPath) {
     $history = @(Get-HistoryEntries $historyPath)
     $comp = @(Get-ComparisonData $history)
-    if ($comp.Count -eq 0) { return }
+    if ($comp.Count -eq 0) {
+        if ($history.Count -eq 1) {
+            Write-Host "  [i] Primera medicion registrada en historial (servira como base 'Antes' para futuras comparativas)." -ForegroundColor DarkGray
+        }
+        return
+    }
 
-    Write-Host "  --- Comparativa vs. corrida anterior ---" -ForegroundColor Cyan
+    Write-Host "  --- Comparativa Estadistica (Antes -> Ahora) ---" -ForegroundColor Cyan
     foreach ($c in $comp) {
         $color = switch ($c.Estado) {
             'ok'      { 'Green' }
             'warn'    { 'Yellow' }
             default   { 'DarkGray' }
         }
-        Write-Host ("  {0,-28}: {1} -> {2} ({3})" -f $c.Metrica, $c.Antes, $c.Ahora, $c.Diferencia) -ForegroundColor $color
+        Write-Host ("  {0,-30}: {1} -> {2} ({3})" -f $c.Metrica, $c.Antes, $c.Ahora, $c.Diferencia) -ForegroundColor $color
     }
 }
 
 function New-HtmlReport($data, $historyPath, $scriptVersion) {
-    Write-Host "`n=== Generando reporte ===" -ForegroundColor Cyan
-    # Resuelve el escritorio real: maneja OneDrive, redireccion de carpetas y perfiles corporativos
+    Write-Host "`n=== Generando reporte HTML ===" -ForegroundColor Cyan
     $desktopPath = [Environment]::GetFolderPath('Desktop')
     if (-not $desktopPath -or -not (Test-Path $desktopPath)) {
         $desktopPath = Join-Path $env:USERPROFILE 'Desktop'
@@ -198,41 +219,53 @@ function New-HtmlReport($data, $historyPath, $scriptVersion) {
             New-Item -Path $desktopPath -ItemType Directory -Force | Out-Null
         }
     }
-    $outPath = Join-Path $desktopPath "sondeo-v$scriptVersion-$(Get-Date -Format 'yyyyMMdd-HHmmss').html"
+    $etiquetaReporte = if ($data.Contains('Etiqueta') -and $data.Etiqueta) { $data.Etiqueta } else { "General" }
+    $slugEtiqueta = ($etiquetaReporte -replace '[^a-zA-Z0-9]', '').ToLower()
+    if (-not $slugEtiqueta) { $slugEtiqueta = "sondeo" }
+    $outPath = Join-Path $desktopPath "sysvanguard-$slugEtiqueta-v$scriptVersion-$(Get-Date -Format 'yyyyMMdd-HHmmss').html"
 
     # ---------- Resumen ejecutivo: solo evalua lo que efectivamente corrio ----------
     $resumen = @()
 
     if ($data.Contains('Defender') -and $null -ne $data.Defender) {
         $threatsCount = if ($null -ne $data.Defender.Threats) { @($data.Defender.Threats).Count } else { 0 }
-        $resumen += Get-Semaforo ($threatsCount -eq 0) "Sin amenazas" "" "Amenazas detectadas: $threatsCount" $false
+        $resumen += Get-Semaforo ($threatsCount -eq 0) "Defender: Sin amenazas activas" "" "Defender: $threatsCount amenaza(s) detectada(s)" $false
+    }
+    if ($data.Contains('Antivirus') -and $null -ne $data.Antivirus) {
+        $avActivos = @($data.Antivirus | Where-Object { $_.EstadoProteccion -eq 'Activo' })
+        $avDesact  = @($data.Antivirus | Where-Object { $_.Firmas -eq 'Desactualizadas' })
+        $resumen += Get-Semaforo ($avActivos.Count -gt 0 -and $avDesact.Count -eq 0) "Antivirus activo y con firmas al dia" "Antivirus con firmas desactualizadas" "Ningun antivirus reporta proteccion activa" ($avActivos.Count -gt 0)
     }
     if ($data.Contains('Persistence') -and $null -ne $data.Persistence) {
         $sospechosos = @($data.Persistence | Where-Object Sospechoso)
-        $resumen += Get-Semaforo ($sospechosos.Count -eq 0) "Arranque limpio" "$($sospechosos.Count) items sin firma valida" "$($sospechosos.Count) items sin firma valida" ($sospechosos.Count -gt 0 -and $sospechosos.Count -le 3)
+        $resumen += Get-Semaforo ($sospechosos.Count -eq 0) "Arranque limpio (todos firmados)" "Arranque: $($sospechosos.Count) item(s) con alerta o sin firma" "Arranque: $($sospechosos.Count) items con alerta o sin firma" ($sospechosos.Count -gt 0 -and $sospechosos.Count -le 3)
+    }
+    if ($data.Contains('NetworkAudit') -and $null -ne $data.NetworkAudit) {
+        $net = $data.NetworkAudit
+        $resumen += Get-Semaforo (-not $net.AlertaRed) "Red limpia (sin Proxy forzado ni redirecciones en hosts)" "Atencion en Red: Proxy=$($net.ProxyActivo), Redirecciones hosts=$($net.HostsCustomCount)" "Alerta de Red" $true
     }
     if ($data.Contains('Hardware') -and $null -ne $data.Hardware) {
-        $discosMalos = @($data.Hardware.Disks | Where-Object { $_.HealthStatus -ne 'Healthy' })
-        $resumen += Get-Semaforo ($discosMalos.Count -eq 0) "Discos saludables" "" "Disco(s) con problemas de salud" $false
+        $discosMalos = @($data.Hardware.Disks | Where-Object { $_.HealthStatus -ne 'Healthy' -or $_.AlertaSMART })
+        $resumen += Get-Semaforo ($discosMalos.Count -eq 0) "Discos y contadores SMART saludables" "$($discosMalos.Count) disco(s) con alerta SMART" "$($discosMalos.Count) disco(s) con problemas de salud/SMART" $false
         if ($null -ne $data.Hardware.WearPct) {
-            $resumen += Get-Semaforo ($data.Hardware.WearPct -lt 20) "Bateria OK ($($data.Hardware.WearPct)%)" "Bateria con desgaste ($($data.Hardware.WearPct)%)" "Bateria muy desgastada ($($data.Hardware.WearPct)%)" ($data.Hardware.WearPct -lt 40)
+            $resumen += Get-Semaforo ($data.Hardware.WearPct -lt 20) "Bateria OK (desgaste $($data.Hardware.WearPct)%)" "Bateria con desgaste ($($data.Hardware.WearPct)%)" "Bateria muy desgastada ($($data.Hardware.WearPct)%)" ($data.Hardware.WearPct -lt 40)
         }
         if ($null -ne $data.Hardware.TempCPU) {
             $t = $data.Hardware.TempCPU
             $resumen += Get-Semaforo ($t -lt 75) "CPU: $t C (normal)" "CPU: temperatura alta ($t C)" "CPU: temperatura critica ($t C)" ($t -lt 90)
         }
         if ($data.Hardware.LogicalDisks) {
-            $discosLlenos = @($data.Hardware.LogicalDisks | Where-Object { $_.PctLibre -ne $null -and $_.PctLibre -lt 10 })
+            $discosLlenos = @($data.Hardware.LogicalDisks | Where-Object { $null -ne $_.PctLibre -and $_.PctLibre -lt 10 })
             if ($discosLlenos.Count -gt 0) {
                 $resumen += @{ Clase = 'warn'; Texto = "$($discosLlenos.Count) unidad(es) con menos del 10% de espacio libre" }
             } else {
-                $resumen += @{ Clase = 'ok'; Texto = "Espacio en disco: OK" }
+                $resumen += @{ Clase = 'ok'; Texto = "Espacio en unidades logicas: OK" }
             }
         }
     }
     if ($data.Contains('CriticalEvents') -and $null -ne $data.CriticalEvents) {
         $eventosCount = @($data.CriticalEvents).Count
-        $resumen += Get-Semaforo ($eventosCount -eq 0) "Sin errores criticos recientes" "$eventosCount causas distintas de error" "$eventosCount causas distintas de error" ($eventosCount -le 5)
+        $resumen += Get-Semaforo ($eventosCount -eq 0) "Sin errores criticos en los ultimos 7 dias" "$eventosCount causas distintas de error critico" "$eventosCount causas distintas de error critico" ($eventosCount -le 5)
     }
     if ($data.Contains('SystemState') -and $null -ne $data.SystemState) {
         $resumen += Get-Semaforo ($data.SystemState.Activacion -eq 'Activado') "Windows activado" "Activacion desconocida" "Windows no activado" ($data.SystemState.Activacion -eq 'Desconocido')
@@ -240,7 +273,7 @@ function New-HtmlReport($data, $historyPath, $scriptVersion) {
     if ($data.Contains('Benchmark') -and $null -ne $data.Benchmark) {
         $bm = $data.Benchmark
         $resumen += Get-Semaforo ($bm.CpuPromedio -lt 10) "Uso CPU reposo optimo ($($bm.CpuPromedio)%)" "Uso CPU reposo moderado ($($bm.CpuPromedio)%)" "Uso CPU reposo elevado ($($bm.CpuPromedio)%)" ($bm.CpuPromedio -lt 25)
-        $resumen += Get-Semaforo ($bm.RamPctUsoPromedio -lt 75) "Memoria RAM disponible ($($bm.RamPctUsoPromedio)% en uso)" "Memoria RAM ajustada ($($bm.RamPctUsoPromedio)% en uso)" "Memoria RAM saturada ($($bm.RamPctUsoPromedio)% en uso)" ($bm.RamPctUsoPromedio -lt 90)
+        $resumen += Get-Semaforo ($bm.RamPctUsoPromedio -lt 75) "Memoria RAM saludable ($($bm.RamPctUsoPromedio)% en uso)" "Memoria RAM ajustada ($($bm.RamPctUsoPromedio)% en uso)" "Memoria RAM saturada ($($bm.RamPctUsoPromedio)% en uso)" ($bm.RamPctUsoPromedio -lt 90)
     }
 
     $resumenHtml = ($resumen | ForEach-Object { "<li class='$($_.Clase)'>$($_.Texto)</li>" }) -join "`n"
@@ -248,7 +281,7 @@ function New-HtmlReport($data, $historyPath, $scriptVersion) {
     # ---------- Secciones dinamicas ----------
     $secciones = ""
     if ($data.Contains('RestorePoint') -and $null -ne $data.RestorePoint) {
-        $secciones += "<h2>Punto de restauracion</h2>`n<p>Estado: $($data.RestorePoint.Status)</p>`n"
+        $secciones += "<h2>Punto de restauracion</h2>`n<p>Estado: <strong>$($data.RestorePoint.Status)</strong></p>`n"
     }
 
     # ---------- Comparativa Antes vs. Despues e Historial ----------
@@ -265,7 +298,6 @@ function New-HtmlReport($data, $historyPath, $scriptVersion) {
             "<tr><td><strong>$($c.Metrica)</strong></td><td>$($c.Inicial)</td><td>$($c.Antes) <span class='muted'>($($c.FechaAntes))</span></td><td><strong>$($c.Ahora)</strong></td><td><span class='$badgeClass'>$($c.Diferencia)</span></td></tr>"
         }
 
-        # Barras graficas comparativas para CPU y RAM si existen en la comparativa
         $barrasHtml = ""
         $compCpu = $comparaciones | Where-Object { $_.Prop -eq 'CpuReposoPromedio' } | Select-Object -First 1
         $compRam = $comparaciones | Where-Object { $_.Prop -eq 'RamUsoPctPromedio' } | Select-Object -First 1
@@ -302,7 +334,7 @@ function New-HtmlReport($data, $historyPath, $scriptVersion) {
 <p>Comparacion automatica contra las mediciones previas registradas en este equipo (<strong>$($history.Count) corridas en historial</strong>).</p>
 $barrasHtml
 <table>
-  <tr><th>Metrica</th><th>1ra Medicion (Base)</th><th>Medicion Previa (Antes)</th><th>Medicion Actual (Ahora)</th><th>Diferencia / Resultado</th></tr>
+  <tr><th>Metrica</th><th>Linea Base (Entrada / 1ra)</th><th>Medicion de Referencia (Antes)</th><th>Medicion Actual (Ahora)</th><th>Diferencia / Resultado</th></tr>
   $($filasComp -join "`n  ")
 </table>
 "@
@@ -326,23 +358,38 @@ $topProcsHtml
     }
 
     if ($data.Contains('Hardware') -and $null -ne $data.Hardware) {
-        $tempHtml = if ($null -ne $data.Hardware.TempCPU) { "<p>Temperatura CPU (zona termica max): <strong>$($data.Hardware.TempCPU) C</strong></p>`n" } else { "<p>Temperatura CPU: no disponible en este equipo (limitacion del driver).</p>`n" }
-        $secciones += "<h2>Hardware</h2>`n<h3>Discos fisicos</h3>`n$($data.Hardware.Disks | ConvertTo-Html -Fragment)`n<h3>Espacio en unidades logicas</h3>`n$($data.Hardware.LogicalDisks | ConvertTo-Html -Fragment)`n$tempHtml<p>Estado de bateria: $($data.Hardware.BatteryStatus)</p>`n"
+        $tempHtml = if ($null -ne $data.Hardware.TempCPU) { "<p>Temperatura CPU (zona termica max): <strong>$($data.Hardware.TempCPU) C</strong></p>`n" } else { "<p>Temperatura CPU: no disponible via WMI en este equipo (limitacion del driver).</p>`n" }
+        $secciones += "<h2>Hardware y Contadores SMART</h2>`n<h3>Discos fisicos y fiabilidad SMART</h3>`n$($data.Hardware.Disks | ConvertTo-Html -Fragment)`n<h3>Espacio en unidades logicas</h3>`n$($data.Hardware.LogicalDisks | ConvertTo-Html -Fragment)`n$tempHtml<p>Estado de bateria: $($data.Hardware.BatteryStatus)</p>`n"
+    }
+    if ($data.Contains('NetworkAudit') -and $null -ne $data.NetworkAudit) {
+        $net = $data.NetworkAudit
+        $hostsHtml = if ($net.HostsCustomCount -gt 0) {
+            "<input type='text' class='filtro' placeholder='Filtrar redirecciones en hosts...' onkeyup=`"filtrarTabla(this,'tabla-hosts')`">`n<div id='tabla-hosts' style='max-height:260px; overflow-y:auto; border:1px solid #333; margin-top:4px;'>`n$($net.HostsEntries | ConvertTo-Html -Fragment)`n</div>"
+        } else {
+            "<p class='badge-ok'>Archivo hosts limpio (sin redirecciones personalizadas).</p>"
+        }
+        $nicsHtml = if ($net.Adaptadores -and $net.Adaptadores.Count -gt 0) {
+            $net.Adaptadores | ConvertTo-Html -Fragment
+        } else {
+            "<p>No se detectaron adaptadores con IPv4 activa.</p>"
+        }
+        $proxyBadge = if ($net.ProxyActivo) { "<span class='badge-warn'>$($net.ProxyDetalle)</span>" } else { "<span class='badge-ok'>$($net.ProxyDetalle)</span>" }
+        $secciones += "<h2>Red, DNS, Proxy y archivo hosts</h2>`n<p>Proxy del sistema: $proxyBadge</p>`n<h3>Redirecciones en archivo hosts ($($net.HostsCustomCount))</h3>`n$hostsHtml`n<h3>Adaptadores de red y servidores DNS</h3>`n$nicsHtml`n"
     }
     if ($data.Contains('Persistence') -and $null -ne $data.Persistence) {
         $secciones += "<h2>Arranque / persistencia</h2>`n<input type='text' class='filtro' placeholder='Filtrar arranque...' onkeyup=`"filtrarTabla(this,'tabla-startup')`">`n<div id='tabla-startup'>`n$($data.Persistence | ConvertTo-Html -Fragment)`n</div>`n"
     }
     if ($data.Contains('Antivirus') -and $null -ne $data.Antivirus) {
-        $secciones += "<h2>Antivirus instalado</h2>`n$($data.Antivirus | ConvertTo-Html -Fragment)`n"
+        $secciones += "<h2>Antivirus instalado (SecurityCenter2 decodificado)</h2>`n$($data.Antivirus | ConvertTo-Html -Fragment)`n"
     }
     if ($data.Contains('Programs') -and $null -ne $data.Programs) {
-        $secciones += "<h2>Programas instalados</h2>`n<input type='text' class='filtro' placeholder='Filtrar programas...' onkeyup=`"filtrarTabla(this,'tabla-programas')`">`n<div id='tabla-programas'>`n$($data.Programs | ConvertTo-Html -Fragment)`n</div>`n"
+        $secciones += "<h2>Programas instalados ($($data.Programs.Count))</h2>`n<input type='text' class='filtro' placeholder='Filtrar programas...' onkeyup=`"filtrarTabla(this,'tabla-programas')`">`n<div id='tabla-programas'>`n$($data.Programs | ConvertTo-Html -Fragment)`n</div>`n"
     }
     if ($data.Contains('CriticalEvents') -and $null -ne $data.CriticalEvents) {
         $evHtml = if (@($data.CriticalEvents).Count -gt 0) {
             "<input type='text' class='filtro' placeholder='Filtrar errores...' onkeyup=`"filtrarTabla(this,'tabla-eventos')`">`n<div id='tabla-eventos'>`n$($data.CriticalEvents | ConvertTo-Html -Fragment)`n</div>"
         } else {
-            "<p class='ok'>No se registraron eventos criticos en los ultimos 7 dias.</p>"
+            "<p class='badge-ok'>No se registraron eventos criticos en los ultimos 7 dias.</p>"
         }
         $secciones += "<h2>Errores criticos (agrupados por causa)</h2>`n$evHtml`n"
     }
@@ -354,7 +401,7 @@ $topProcsHtml
         $threatsHtml = if ($threatsList.Count -gt 0) {
             $threatsList | ConvertTo-Html -Fragment
         } else {
-            "<p>Sin amenazas activas detectadas.</p>"
+            "<p class='badge-ok'>Sin amenazas activas detectadas.</p>"
         }
         $secciones += "<h2>Windows Defender</h2>`n<p>Firmas actualizadas: $($data.Defender.Status.AntivirusSignatureLastUpdated)</p>`n<p>Resultado del scan: $($data.Defender.Resultado)</p>`n<p>Amenazas detectadas: $($threatsList.Count)</p>`n$threatsHtml`n"
     }
@@ -364,15 +411,17 @@ $topProcsHtml
         $ultimasCorridas = @($history | Select-Object -Last 10 | ForEach-Object {
             $fFmt = $_.Fecha
             try { $fFmt = ([datetime]$_.Fecha).ToString('dd/MM/yyyy HH:mm:ss') } catch {}
+            $etq = if ($_.PSObject.Properties['Etiqueta'] -and $_.Etiqueta) { $_.Etiqueta } else { "General" }
             [PSCustomObject]@{
-                Fecha            = $fFmt
-                Version          = $_.VersionScript
-                CPU_Reposo       = if ($null -ne $_.CpuReposoPromedio) { "$($_.CpuReposoPromedio)%" } else { "-" }
-                RAM_Uso          = if ($null -ne $_.RamUsoGB) { "$($_.RamUsoGB) GB ($($_.RamUsoPctPromedio)%)" } elseif ($null -ne $_.RamUsoPctPromedio) { "$($_.RamUsoPctPromedio)%" } else { "-" }
-                Procesos         = if ($null -ne $_.ProcesosPromedio) { $_.ProcesosPromedio } else { "-" }
-                Disco_Libre      = if ($null -ne $_.EspacioLibreC_GB) { "$($_.EspacioLibreC_GB) GB" } else { "-" }
-                Sin_Firma        = if ($null -ne $_.ItemsSospechosos) { $_.ItemsSospechosos } else { "-" }
-                Amenazas         = if ($null -ne $_.AmenazasDefender) { $_.AmenazasDefender } else { "-" }
+                Fecha       = $fFmt
+                Etapa       = $etq
+                Version     = $_.VersionScript
+                CPU_Reposo  = if ($null -ne $_.CpuReposoPromedio) { "$($_.CpuReposoPromedio)%" } else { "-" }
+                RAM_Uso     = if ($null -ne $_.RamUsoGB) { "$($_.RamUsoGB) GB ($($_.RamUsoPctPromedio)%)" } elseif ($null -ne $_.RamUsoPctPromedio) { "$($_.RamUsoPctPromedio)%" } else { "-" }
+                Procesos    = if ($null -ne $_.ProcesosPromedio) { $_.ProcesosPromedio } else { "-" }
+                Disco_Libre = if ($null -ne $_.EspacioLibreC_GB) { "$($_.EspacioLibreC_GB) GB" } else { "-" }
+                Sin_Firma   = if ($null -ne $_.ItemsSospechosos) { $_.ItemsSospechosos } else { "-" }
+                Amenazas    = if ($null -ne $_.AmenazasDefender) { $_.AmenazasDefender } else { "-" }
             }
         })
         $secciones += "<h2>Historial de corridas en este equipo (ultimas $($ultimasCorridas.Count))</h2>`n$($ultimasCorridas | ConvertTo-Html -Fragment)`n"
@@ -383,10 +432,10 @@ $topProcsHtml
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<title>Reporte de sondeo - $(Get-Date -Format 'dd/MM/yyyy HH:mm')</title>
+<title>SysVanguard [$etiquetaReporte] - $(Get-Date -Format 'dd/MM/yyyy HH:mm')</title>
 <style>
   body { font-family: 'Segoe UI', sans-serif; background:#1e1e1e; color:#e0e0e0; padding:2rem; }
-  h1 { color:#4fc3f7; }
+  h1 { color:#4fc3f7; margin-bottom:0.3rem; }
   h2 { color:#81c784; border-bottom:1px solid #444; padding-bottom:4px; margin-top:2rem; }
   h3, h4 { color:#b0bec5; margin-bottom:0.4rem; }
   table { border-collapse: collapse; width:100%; margin-top:0.5rem; }
@@ -400,6 +449,7 @@ $topProcsHtml
   .badge-ok { background:#1b3a1f; color:#81c784; padding:2px 8px; border-radius:4px; font-weight:600; display:inline-block; }
   .badge-warn { background:#3a331b; color:#ffb74d; padding:2px 8px; border-radius:4px; font-weight:600; display:inline-block; }
   .badge-neutral { background:#2d2d2d; color:#b0bec5; padding:2px 8px; border-radius:4px; display:inline-block; }
+  .badge-stage { background:#0d47a1; color:#e3f2fd; padding:3px 10px; border-radius:4px; font-size:0.9rem; font-weight:600; display:inline-block; margin-left:8px; }
   .muted { color:#888; font-size:0.8rem; }
   .chart-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:1rem; margin:1rem 0; }
   .chart-card { background:#252525; border:1px solid #3a3a3a; border-radius:6px; padding:0.8rem 1rem; }
@@ -415,8 +465,8 @@ $topProcsHtml
 </style>
 </head>
 <body>
-<h1>Reporte de sondeo y rendimiento - SysVanguard</h1>
-<p>Generado: $(Get-Date -Format 'dd/MM/yyyy HH:mm:ss') - Equipo: $env:COMPUTERNAME</p>
+<h1>Reporte de Auditoria y Rendimiento - SysVanguard <span class="badge-stage">$etiquetaReporte</span></h1>
+<p>Generado: $(Get-Date -Format 'dd/MM/yyyy HH:mm:ss') | Equipo: <strong>$env:COMPUTERNAME</strong> | Version: v$scriptVersion</p>
 
 <h2>Resumen ejecutivo</h2>
 <ul class="resumen">
@@ -447,4 +497,4 @@ function filtrarTabla(input, containerId) {
     return $outPath
 }
 
-Export-ModuleMember -Function Get-Semaforo, Get-HistoryEntries, Get-ComparisonData, Show-ConsoleComparison, Save-History, New-HtmlReport
+Export-ModuleMember -Function Get-Semaforo, Get-DefaultHistoryPath, Get-HistoryEntries, Get-ComparisonData, Show-ConsoleComparison, Save-History, New-HtmlReport

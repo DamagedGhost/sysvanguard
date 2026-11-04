@@ -1,21 +1,61 @@
 <#
     Defender.psm1
-    Antivirus instalado (SecurityCenter2) + escaneo rapido con timeout duro.
+    Antivirus instalado (SecurityCenter2 con decodificador de bitmask ProductState)
+    + escaneo rapido con timeout duro.
     Se utiliza MpCmdRun.exe en proceso independiente con monitoreo via Stopwatch
     y verificacion de .HasExited sin bloquear el hilo de PowerShell, evitando
     cuelgues por WinRM o pipes heredados.
 #>
 
+function ConvertFrom-ProductState {
+    param([int]$State)
+    $hex = '0x{0:X6}' -f $State
+    # Byte medio (bits 12-15): estado de ejecucion / proteccion en tiempo real
+    $protBits = ($State -band 0xF000)
+    $estadoProteccion = switch ($protBits) {
+        0x1000 { "Activo" }
+        0x0000 { "Desactivado / Pasivo" }
+        0x2000 { "Pausado (Snoozed)" }
+        0x3000 { "Expirado" }
+        default { "Desconocido ($hex)" }
+    }
+
+    # Byte bajo-medio (bits 4-7): estado de firmas de virus
+    $sigBits = ($State -band 0x00F0)
+    $estadoFirmas = switch ($sigBits) {
+        0x0000 { "Actualizadas" }
+        0x0010 { "Desactualizadas" }
+        default { "Desconocido" }
+    }
+
+    return [ordered]@{
+        Hex              = $hex
+        EstadoProteccion = $estadoProteccion
+        EstadoFirmas     = $estadoFirmas
+    }
+}
+
 function Get-InstalledAntivirus {
     Write-Host "`n=== Antivirus instalado ===" -ForegroundColor Cyan
-    $avList = Get-CimInstance -Namespace root\SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue |
-        Select-Object displayName, @{N = 'ProductStateHex'; E = { '0x{0:X6}' -f $_.productState } }
+    $rawAv = Get-CimInstance -Namespace root\SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue
+    $avList = @()
 
-    if (-not $avList) {
+    if ($rawAv) {
+        $avList = @($rawAv | ForEach-Object {
+            $decoded = ConvertFrom-ProductState -State ([int]$_.productState)
+            [PSCustomObject]@{
+                Producto         = $_.displayName
+                EstadoProteccion = $decoded.EstadoProteccion
+                Firmas           = $decoded.EstadoFirmas
+                ProductStateHex  = $decoded.Hex
+            }
+        })
+    }
+
+    if ($avList.Count -eq 0) {
         Write-Host "No se pudo leer root\SecurityCenter2 (normal en Windows Server, o revisa permisos)."
     } else {
         $avList | Format-Table -AutoSize | Out-Host
-        Write-Host "ProductStateHex es un bitmask propio de Windows - para leer habilitado/actualizado con precision, cruza el hex con la referencia publica de SecurityCenter2 en vez de asumir el significado."
     }
     return $avList
 }
@@ -68,7 +108,7 @@ function Invoke-DefenderScan {
             $catalogo    = Get-MpThreat -ErrorAction SilentlyContinue
 
             if ($detecciones) {
-                $threats = foreach ($d in $detecciones) {
+                $threats = @(foreach ($d in $detecciones) {
                     $info = if ($catalogo) { $catalogo | Where-Object { $_.ThreatID -eq $d.ThreatID } | Select-Object -First 1 } else { $null }
                     [PSCustomObject]@{
                         Proceso   = $d.ProcessName
@@ -77,7 +117,7 @@ function Invoke-DefenderScan {
                         Detectado = $d.InitialDetectionTime
                         Usuario   = $d.DomainUser
                     }
-                }
+                })
             }
         } else {
             Write-Host "El scan no termino en $($timeoutSeconds/60) min, se aborta para no bloquear el sondeo." -ForegroundColor Yellow
