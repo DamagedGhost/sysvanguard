@@ -17,6 +17,10 @@ function Get-StartupAudit {
         elseif ($expanded -match '^(.*?\.exe)\b') { $exePath = $matches[1] }
 
         $sigStatus = "No resoluble"
+        if ($exePath -and -not (Test-Path -LiteralPath $exePath -ErrorAction SilentlyContinue)) {
+            $cmdResolved = Get-Command $exePath -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+            if ($cmdResolved) { $exePath = $cmdResolved }
+        }
         if ($exePath -and (Test-Path -LiteralPath $exePath -ErrorAction SilentlyContinue)) {
             try { $sigStatus = (Get-AuthenticodeSignature -FilePath $exePath).Status }
             catch { $sigStatus = "Error" }
@@ -50,6 +54,10 @@ function Get-StartupAudit {
         }
 
         $sigStatus = "No resoluble"
+        if ($exePath -and -not (Test-Path -LiteralPath $exePath -ErrorAction SilentlyContinue)) {
+            $cmdResolved = Get-Command $exePath -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+            if ($cmdResolved) { $exePath = $cmdResolved }
+        }
         if ($exePath -and (Test-Path -LiteralPath $exePath -ErrorAction SilentlyContinue)) {
             try { $sigStatus = (Get-AuthenticodeSignature -FilePath $exePath).Status }
             catch { $sigStatus = "Error" }

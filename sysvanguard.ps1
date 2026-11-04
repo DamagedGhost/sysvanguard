@@ -53,7 +53,21 @@ function Show-MainMenu {
                 if ($selDur -eq '2') { $segundos = 120 }
                 elseif ($selDur -eq '3') { $segundos = 180 }
 
-                Measure-SystemBaseline -DurationSeconds $segundos -IntervalSeconds 3
+                $bmResult = Measure-SystemBaseline -DurationSeconds $segundos -IntervalSeconds 3
+                if ($bmResult) {
+                    $repData = [ordered]@{
+                        RestorePoint = [ordered]@{ Status = "No requerido (medicion pasiva)" }
+                        Benchmark    = $bmResult
+                    }
+                    $histPath = Save-History $repData $ScriptVersion
+                    Write-Host ""
+                    Show-ConsoleComparison $histPath
+                    Write-Host ""
+                    $genRep = Read-Host "Desea generar y abrir el reporte HTML comparativo? (s/n, por defecto s)"
+                    if ($genRep -eq '' -or $genRep -eq 's') {
+                        New-HtmlReport $repData $histPath $ScriptVersion | Out-Null
+                    }
+                }
                 Write-Host "`nPresione Enter para regresar al menu principal..." -ForegroundColor DarkGray
                 Read-Host | Out-Null
             }

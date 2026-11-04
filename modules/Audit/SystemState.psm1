@@ -79,13 +79,14 @@ function Get-CriticalEvents {
     $grouped = @($raw | Group-Object ProviderName, Id | ForEach-Object {
         $primero = $_.Group | Sort-Object TimeCreated | Select-Object -First 1
         $ultimo  = $_.Group | Sort-Object TimeCreated -Descending | Select-Object -First 1
+        $msgTexto = if ($primero.Message) { $primero.Message.Substring(0, [Math]::Min(150, $primero.Message.Length)) } else { "(Sin descripcion en el proveedor de eventos)" }
         [PSCustomObject]@{
             ProviderName = $primero.ProviderName
             Id           = $primero.Id
             Ocurrencias  = $_.Count
             PrimeraVez   = $primero.TimeCreated
             UltimaVez    = $ultimo.TimeCreated
-            Mensaje      = $primero.Message.Substring(0, [Math]::Min(150, $primero.Message.Length))
+            Mensaje      = $msgTexto
         }
     } | Sort-Object Ocurrencias -Descending)
 

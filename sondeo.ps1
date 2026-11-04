@@ -14,7 +14,7 @@ param(
     [string]$PresetName = ""
 )
 
-$ScriptVersion = "0.6.0"
+$ScriptVersion = "0.7.0"
 # Continue: errores no fatales no matan el script; cada modulo maneja sus propios try/catch.
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -156,6 +156,7 @@ if ($report.Contains('Benchmark') -and $null -ne $report.Benchmark) {
         Write-Host "  [INFO] Reposo: RAM ocupada $($bm.RamUsoPromedioGB) GB de $($bm.RamTotalGB) GB ($($bm.RamPctUsoPromedio)%)" -ForegroundColor DarkCyan
     }
 }
+Show-ConsoleComparison $historyPath
 Write-Host "========================================`n" -ForegroundColor Yellow
 
 $reportPath = New-HtmlReport $report $historyPath $ScriptVersion

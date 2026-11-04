@@ -60,8 +60,8 @@ function Get-HardwareStatus {
 
     if (Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue) {
         try {
-            $designCap = (Get-CimInstance -Namespace ROOT\WMI -ClassName BatteryStaticData -ErrorAction Stop).DesignedCapacity
-            $fullCap   = (Get-CimInstance -Namespace ROOT\WMI -ClassName BatteryFullChargedCapacity -ErrorAction Stop).FullChargedCapacity
+            $designCap = ((Get-CimInstance -Namespace ROOT\WMI -ClassName BatteryStaticData -ErrorAction Stop) | Measure-Object -Property DesignedCapacity -Sum).Sum
+            $fullCap   = ((Get-CimInstance -Namespace ROOT\WMI -ClassName BatteryFullChargedCapacity -ErrorAction Stop) | Measure-Object -Property FullChargedCapacity -Sum).Sum
             if ($designCap -gt 0 -and $fullCap -gt 0) {
                 $wearPct = [math]::Round((1 - ($fullCap / $designCap)) * 100, 1)
                 $batteryStatus = "Desgaste: $wearPct%"
