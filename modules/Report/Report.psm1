@@ -1,8 +1,11 @@
 <#
     Report.psm1
-    Historial local por equipo + comparativa estadistica (Antes vs. Despues) + reporte HTML.
-    Soporta etiquetado por etapa de trabajo, codificacion anti-XSS en todas las interpolaciones
-    HTML y acotado automatico del historial para evitar crecimiento ilimitado.
+    Historial local por equipo + comparativa estadistica (Antes vs. Despues) + reporte HTML imprimible a PDF.
+    Soporta:
+      - Etiquetado por etapa de trabajo (Entrada/Antes, Salida/Despues, Rapido, Benchmark, Personalizado).
+      - Comparativa de Tiempo de Arranque, CPU, RAM, Procesos, Espacio libre, Drivers con error, Persistencia y Red.
+      - Branding configurable desde 'config/branding.psd1' y hoja de estilos '@media print' para PDF/impresion.
+      - Sanitizacion anti-XSS en todas las interpolaciones HTML.
 #>
 
 if (-not (Get-Command Get-SysVanguardDataDir -ErrorAction SilentlyContinue)) {
@@ -19,6 +22,33 @@ function Encode-HtmlText {
         return (ConvertTo-SafeHtml -Value $Text)
     }
     return [System.Net.WebUtility]::HtmlEncode([string]$Text)
+}
+
+function Get-ReportBranding {
+    $defaults = @{
+        NombreServicio = 'SysVanguard - Soporte y Mantenimiento Tecnico'
+        Subtitulo      = 'Informe Tecnico de Diagnostico, Seguridad y Rendimiento'
+        Contacto       = ''
+        NotaPie        = 'Documento generado de forma automatizada. Para guardar como PDF presione Ctrl + P en su navegador.'
+    }
+    $candidatos = @(
+        (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "config\branding.psd1"),
+        (Join-Path $PSScriptRoot "..\..\config\branding.psd1")
+    )
+    foreach ($c in $candidatos) {
+        if ($c -and (Test-Path -LiteralPath $c)) {
+            try {
+                $loaded = Import-PowerShellDataFile -LiteralPath $c -ErrorAction Stop
+                foreach ($k in @('NombreServicio', 'Subtitulo', 'Contacto', 'NotaPie')) {
+                    if ($loaded.ContainsKey($k) -and $null -ne $loaded[$k]) {
+                        $defaults[$k] = [string]$loaded[$k]
+                    }
+                }
+                break
+            } catch {}
+        }
+    }
+    return $defaults
 }
 
 function Get-Semaforo($ok, $textoOk, $textoWarn, $textoFail, $isWarn) {
@@ -68,7 +98,6 @@ function Limit-HistoryEntries {
         [int]$MaxEntries = 200
     )
     if (-not $Entries -or $Entries.Count -le $MaxEntries) { return @($Entries) }
-    # Conservar siempre la primera corrida etiquetada como 'Entrada*' (o la corrida #0) como Linea Base historica
     $primeraEntrada = $Entries | Where-Object { $_.PSObject.Properties['Etiqueta'] -and $_.Etiqueta -like 'Entrada*' } | Select-Object -First 1
     if (-not $primeraEntrada) { $primeraEntrada = $Entries[0] }
 
@@ -111,9 +140,11 @@ function Save-History($data, $scriptVersion, [string]$etiqueta = "General") {
         Equipo             = $env:COMPUTERNAME
         VersionScript      = $scriptVersion
         Etiqueta           = $etiquetaFinal
+        TiempoArranqueSeg  = if ($data.Contains('SystemState') -and $null -ne $data.SystemState -and $data.SystemState.PSObject.Properties['TiempoArranqueSeg']) { $data.SystemState.TiempoArranqueSeg } else { $null }
         AmenazasDefender   = if ($data.Contains('Defender') -and $null -ne $data.Defender.Threats) { @($data.Defender.Threats).Count } else { $null }
         UptimeDias         = if ($data.Contains('SystemState') -and $null -ne $data.SystemState) { $data.SystemState.UptimeDias } else { $null }
         DesgasteBateria    = if ($data.Contains('Hardware') -and $null -ne $data.Hardware) { $data.Hardware.WearPct } else { $null }
+        DriversConError    = if ($data.Contains('Hardware') -and $null -ne $data.Hardware -and $null -ne $data.Hardware.DriverErrorCount) { $data.Hardware.DriverErrorCount } else { $null }
         ItemsSospechosos   = if ($data.Contains('Persistence') -and $null -ne $data.Persistence) { @($data.Persistence | Where-Object Sospechoso).Count } else { $null }
         EventosCriticos    = if ($data.Contains('CriticalEvents') -and $null -ne $data.CriticalEvents) { @($data.CriticalEvents).Count } else { $null }
         HostsRedirecciones = if ($data.Contains('NetworkAudit') -and $null -ne $data.NetworkAudit) { $data.NetworkAudit.HostsCustomCount } else { $null }
@@ -154,6 +185,7 @@ function Get-ComparisonData($history) {
     $esSalida = ($actual.PSObject.Properties['Etiqueta'] -and $actual.Etiqueta -like 'Salida*')
 
     $metricasDef = @(
+        @{ Prop = 'TiempoArranqueSeg';  Nombre = 'Tiempo de arranque Windows';   Unidad = ' s';     MenorEsMejor = $true }
         @{ Prop = 'CpuReposoPromedio';  Nombre = 'CPU en reposo (promedio)';      Unidad = '%';      MenorEsMejor = $true }
         @{ Prop = 'CpuReposoMaximo';    Nombre = 'CPU en reposo (pico max)';      Unidad = '%';      MenorEsMejor = $true }
         @{ Prop = 'RamUsoGB';           Nombre = 'Memoria RAM en uso';            Unidad = ' GB';    MenorEsMejor = $true }
@@ -161,6 +193,7 @@ function Get-ComparisonData($history) {
         @{ Prop = 'ProcesosPromedio';   Nombre = 'Procesos en 2do plano';         Unidad = '';       MenorEsMejor = $true }
         @{ Prop = 'TempCpu';            Nombre = 'Temperatura CPU';               Unidad = ' C';     MenorEsMejor = $true }
         @{ Prop = 'EspacioLibreC_GB';   Nombre = 'Espacio libre en disco';        Unidad = ' GB';    MenorEsMejor = $false }
+        @{ Prop = 'DriversConError';    Nombre = 'Drivers con error (PnP)';       Unidad = '';       MenorEsMejor = $true }
         @{ Prop = 'ItemsSospechosos';   Nombre = 'Arranque con alerta/sin firma'; Unidad = ' items'; MenorEsMejor = $true }
         @{ Prop = 'HostsRedirecciones'; Nombre = 'Redirecciones en hosts';        Unidad = '';       MenorEsMejor = $true }
         @{ Prop = 'AmenazasDefender';   Nombre = 'Amenazas en Defender';          Unidad = '';       MenorEsMejor = $true }
@@ -256,6 +289,7 @@ function Show-ConsoleComparison($historyPath) {
 
 function New-HtmlReport($data, $historyPath, $scriptVersion, [switch]$NoOpen) {
     Write-Host "`n=== Generando reporte HTML ===" -ForegroundColor Cyan
+    $branding = Get-ReportBranding
     $desktopPath = [Environment]::GetFolderPath('Desktop')
     if (-not $desktopPath -or -not (Test-Path -LiteralPath $desktopPath)) {
         $desktopPath = Join-Path $env:USERPROFILE 'Desktop'
@@ -292,6 +326,10 @@ function New-HtmlReport($data, $historyPath, $scriptVersion, [switch]$NoOpen) {
     if ($data.Contains('Hardware') -and $null -ne $data.Hardware) {
         $discosMalos = @($data.Hardware.Disks | Where-Object { $_.HealthStatus -ne 'Healthy' -or $_.AlertaSMART })
         $resumen += Get-Semaforo ($discosMalos.Count -eq 0) "Discos y contadores SMART saludables" "$($discosMalos.Count) disco(s) con alerta SMART" "$($discosMalos.Count) disco(s) con problemas de salud/SMART" $false
+        if ($null -ne $data.Hardware.DriverErrorCount) {
+            $drvErr = [int]$data.Hardware.DriverErrorCount
+            $resumen += Get-Semaforo ($drvErr -eq 0) "Drivers y Administrador de Dispositivos: OK (0 errores)" "Dispositivos/Drivers con error PnP: $drvErr" "Dispositivos/Drivers con error PnP: $drvErr" ($drvErr -le 2)
+        }
         if ($null -ne $data.Hardware.WearPct) {
             $resumen += Get-Semaforo ($data.Hardware.WearPct -lt 20) "Bateria OK (desgaste $($data.Hardware.WearPct)%)" "Bateria con desgaste ($($data.Hardware.WearPct)%)" "Bateria muy desgastada ($($data.Hardware.WearPct)%)" ($data.Hardware.WearPct -lt 40)
         }
@@ -313,7 +351,22 @@ function New-HtmlReport($data, $historyPath, $scriptVersion, [switch]$NoOpen) {
         $resumen += Get-Semaforo ($eventosCount -eq 0) "Sin errores criticos en los ultimos 7 dias" "$eventosCount causas distintas de error critico" "$eventosCount causas distintas de error critico" ($eventosCount -le 5)
     }
     if ($data.Contains('SystemState') -and $null -ne $data.SystemState) {
-        $resumen += Get-Semaforo ($data.SystemState.Activacion -eq 'Activado') "Windows activado" "Activacion desconocida" "Windows no activado" ($data.SystemState.Activacion -eq 'Desconocido')
+        $st = $data.SystemState
+        $resumen += Get-Semaforo ($st.Activacion -eq 'Activado') "Windows activado" "Activacion desconocida" "Windows no activado" ($st.Activacion -eq 'Desconocido')
+        if ($st.PSObject.Properties['TiempoArranqueSeg'] -and $null -ne $st.TiempoArranqueSeg) {
+            $bSec = [double]$st.TiempoArranqueSeg
+            $resumen += Get-Semaforo ($bSec -le 30) "Arranque de Windows rapido ($($st.TiempoArranque))" "Arranque de Windows moderado ($($st.TiempoArranque))" "Arranque de Windows lento ($($st.TiempoArranque))" ($bSec -le 60)
+        }
+        if ($st.PSObject.Properties['BsodCount30d'] -and $null -ne $st.BsodCount30d) {
+            $bsodN = [int]$st.BsodCount30d
+            $resumen += Get-Semaforo ($bsodN -eq 0) "Estabilidad: 0 pantallazos azules (BSOD) en ultimos 30 dias" "" "Estabilidad: $bsodN pantallazo(s) azul(es) en ultimos 30 dias" $false
+        }
+        if ($st.PSObject.Properties['RebootPendingBool'] -and $st.RebootPendingBool) {
+            $resumen += @{ Clase = 'warn'; Texto = "Reinicio pendiente detectado: $($st.ReinicioPendiente)" }
+        }
+        if ($st.PSObject.Properties['BitLockerSistema'] -and $st.BitLockerSistema -like 'ACTIVO*') {
+            $resumen += @{ Clase = 'warn'; Texto = "BitLocker ACTIVO en unidad del sistema (resguardar clave de recuperacion)" }
+        }
     }
     if ($data.Contains('Benchmark') -and $null -ne $data.Benchmark) {
         $bm = $data.Benchmark
@@ -323,7 +376,7 @@ function New-HtmlReport($data, $historyPath, $scriptVersion, [switch]$NoOpen) {
 
     $resumenHtml = ($resumen | ForEach-Object { "<li class='$(Encode-HtmlText $_.Clase)'>$(Encode-HtmlText $_.Texto)</li>" }) -join "`n"
 
-    # ---------- Secciones dinamicas (con codificacion anti-XSS) ----------
+    # ---------- Secciones dinamicas ----------
     $secciones = ""
     if ($data.Contains('RestorePoint') -and $null -ne $data.RestorePoint) {
         $secciones += "<h2>Punto de restauracion</h2>`n<p>Estado: <strong>$(Encode-HtmlText $data.RestorePoint.Status)</strong></p>`n"
@@ -343,11 +396,24 @@ function New-HtmlReport($data, $historyPath, $scriptVersion, [switch]$NoOpen) {
         }
 
         $barrasHtml = ""
-        $compCpu = $comparaciones | Where-Object { $_.Prop -eq 'CpuReposoPromedio' } | Select-Object -First 1
-        $compRam = $comparaciones | Where-Object { $_.Prop -eq 'RamUsoPctPromedio' } | Select-Object -First 1
+        $compBoot = $comparaciones | Where-Object { $_.Prop -eq 'TiempoArranqueSeg' } | Select-Object -First 1
+        $compCpu  = $comparaciones | Where-Object { $_.Prop -eq 'CpuReposoPromedio' } | Select-Object -First 1
+        $compRam  = $comparaciones | Where-Object { $_.Prop -eq 'RamUsoPctPromedio' } | Select-Object -First 1
 
-        if ($compCpu -or $compRam) {
+        if ($compBoot -or $compCpu -or $compRam) {
             $barrasHtml += "<div class='chart-grid'>`n"
+            if ($compBoot) {
+                $maxBoot = [math]::Max(1.0, [math]::Max($compBoot.ValAntesNum, $compBoot.ValAhoraNum))
+                $wAntesB = ([math]::Min(100, [math]::Max(4, [math]::Round(($compBoot.ValAntesNum / $maxBoot) * 100, 1)))).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+                $wAhoraB = ([math]::Min(100, [math]::Max(4, [math]::Round(($compBoot.ValAhoraNum / $maxBoot) * 100, 1)))).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+                $barrasHtml += @"
+<div class='chart-card'>
+  <h4>Tiempo de Arranque (s) - Antes vs. Ahora</h4>
+  <div class='bar-row'><span class='bar-label'>Antes ($(Encode-HtmlText $compBoot.Antes))</span><div class='bar-track'><div class='bar-fill bar-before' style='width:$($wAntesB)%'></div></div></div>
+  <div class='bar-row'><span class='bar-label'>Ahora ($(Encode-HtmlText $compBoot.Ahora))</span><div class='bar-track'><div class='bar-fill bar-after' style='width:$($wAhoraB)%'></div></div></div>
+</div>
+"@
+            }
             if ($compCpu) {
                 $wAntes = ([math]::Min(100, [math]::Max(2, $compCpu.ValAntesNum))).ToString([System.Globalization.CultureInfo]::InvariantCulture)
                 $wAhora = ([math]::Min(100, [math]::Max(2, $compCpu.ValAhoraNum))).ToString([System.Globalization.CultureInfo]::InvariantCulture)
@@ -403,7 +469,12 @@ $topProcsHtml
 
     if ($data.Contains('Hardware') -and $null -ne $data.Hardware) {
         $tempHtml = if ($null -ne $data.Hardware.TempCPU) { "<p>Temperatura CPU (zona termica max): <strong>$(Encode-HtmlText $data.Hardware.TempCPU) C</strong></p>`n" } else { "<p>Temperatura CPU: no disponible via WMI en este equipo (limitacion del driver).</p>`n" }
-        $secciones += "<h2>Hardware y Contadores SMART</h2>`n<h3>Discos fisicos y fiabilidad SMART</h3>`n$($data.Hardware.Disks | ConvertTo-Html -Fragment)`n<h3>Espacio en unidades logicas</h3>`n$($data.Hardware.LogicalDisks | ConvertTo-Html -Fragment)`n$tempHtml<p>Estado de bateria: $(Encode-HtmlText $data.Hardware.BatteryStatus)</p>`n"
+        $driversHtml = if ($data.Hardware.ProblemDevices -and @($data.Hardware.ProblemDevices).Count -gt 0) {
+            "<h3>Dispositivos y Drivers con aviso en Administrador de Dispositivos</h3>`n$($data.Hardware.ProblemDevices | Select-Object Dispositivo, Clase, CodigoError, Estado | ConvertTo-Html -Fragment)`n"
+        } else {
+            "<h3>Dispositivos y Drivers</h3>`n<p class='badge-ok'>Todos los dispositivos PnP reportan funcionamiento correcto (Codigo 0).</p>`n"
+        }
+        $secciones += "<h2>Hardware, SMART y Drivers</h2>`n<h3>Discos fisicos y fiabilidad SMART</h3>`n$($data.Hardware.Disks | ConvertTo-Html -Fragment)`n<h3>Espacio en unidades logicas</h3>`n$($data.Hardware.LogicalDisks | ConvertTo-Html -Fragment)`n$driversHtml$tempHtml<p>Estado de bateria: $(Encode-HtmlText $data.Hardware.BatteryStatus)</p>`n"
     }
     if ($data.Contains('NetworkAudit') -and $null -ne $data.NetworkAudit) {
         $net = $data.NetworkAudit
@@ -427,8 +498,9 @@ $topProcsHtml
     if ($data.Contains('Antivirus') -and $null -ne $data.Antivirus) {
         $secciones += "<h2>Antivirus instalado (SecurityCenter2 decodificado)</h2>`n$($data.Antivirus | ConvertTo-Html -Fragment)`n"
     }
-    if ($data.Contains('Programs') -and $null -ne $data.Programs) {
-        $secciones += "<h2>Programas instalados ($(@($data.Programs).Count))</h2>`n<input type='text' class='filtro' placeholder='Filtrar programas...' onkeyup=`"filtrarTabla(this,'tabla-programas')`">`n<div id='tabla-programas'>`n$($data.Programs | ConvertTo-Html -Fragment)`n</div>`n"
+    if ($data.Contains('SystemState') -and $null -ne $data.SystemState) {
+        $stClean = $data.SystemState | Select-Object SO, Build, TiempoArranque, UptimeDias, ReinicioPendiente, PantallazosBSOD, IntegridadImagen, BitLockerSistema, UltimoUpdate, Activacion
+        $secciones += "<h2>Estado general, Arranque, Integridad y BitLocker</h2>`n$($stClean | ConvertTo-Html -Fragment)`n"
     }
     if ($data.Contains('CriticalEvents') -and $null -ne $data.CriticalEvents) {
         $evHtml = if (@($data.CriticalEvents).Count -gt 0) {
@@ -438,8 +510,8 @@ $topProcsHtml
         }
         $secciones += "<h2>Errores criticos (agrupados por causa)</h2>`n$evHtml`n"
     }
-    if ($data.Contains('SystemState') -and $null -ne $data.SystemState) {
-        $secciones += "<h2>Estado general / activacion</h2>`n$($data.SystemState | ConvertTo-Html -Fragment)`n"
+    if ($data.Contains('Programs') -and $null -ne $data.Programs) {
+        $secciones += "<h2>Programas instalados ($(@($data.Programs).Count))</h2>`n<input type='text' class='filtro' placeholder='Filtrar programas...' onkeyup=`"filtrarTabla(this,'tabla-programas')`">`n<div id='tabla-programas'>`n$($data.Programs | ConvertTo-Html -Fragment)`n</div>`n"
     }
     if ($data.Contains('Defender') -and $null -ne $data.Defender) {
         $threatsList = @($data.Defender.Threats)
@@ -457,10 +529,11 @@ $topProcsHtml
             $fFmt = $_.Fecha
             try { $fFmt = ([datetime]$_.Fecha).ToString('dd/MM/yyyy HH:mm:ss') } catch {}
             $etq = if ($_.PSObject.Properties['Etiqueta'] -and $_.Etiqueta) { $_.Etiqueta } else { "General" }
+            $bootCol = if ($_.PSObject.Properties['TiempoArranqueSeg'] -and $null -ne $_.TiempoArranqueSeg) { "$($_.TiempoArranqueSeg) s" } else { "-" }
             [PSCustomObject]@{
                 Fecha       = $fFmt
                 Etapa       = $etq
-                Version     = $_.VersionScript
+                Arranque    = $bootCol
                 CPU_Reposo  = if ($null -ne $_.CpuReposoPromedio) { "$($_.CpuReposoPromedio)%" } else { "-" }
                 RAM_Uso     = if ($null -ne $_.RamUsoGB) { "$($_.RamUsoGB) GB ($($_.RamUsoPctPromedio)%)" } elseif ($null -ne $_.RamUsoPctPromedio) { "$($_.RamUsoPctPromedio)%" } else { "-" }
                 Procesos    = if ($null -ne $_.ProcesosPromedio) { $_.ProcesosPromedio } else { "-" }
@@ -472,20 +545,25 @@ $topProcsHtml
         $secciones += "<h2>Historial de corridas en este equipo (ultimas $($ultimasCorridas.Count))</h2>`n$($ultimasCorridas | ConvertTo-Html -Fragment)`n"
     }
 
-    $safeEtiqueta = Encode-HtmlText $etiquetaReporte
-    $safeMachine  = Encode-HtmlText $env:COMPUTERNAME
-    $safeVersion  = Encode-HtmlText $scriptVersion
-    $safeHistPath = Encode-HtmlText $historyPath
+    $safeBrandTitle = Encode-HtmlText $branding.NombreServicio
+    $safeBrandSub   = Encode-HtmlText $branding.Subtitulo
+    $safeContacto   = if ($branding.Contacto) { " | Contacto: <strong>$(Encode-HtmlText $branding.Contacto)</strong>" } else { "" }
+    $safeNotaPie    = Encode-HtmlText $branding.NotaPie
+    $safeEtiqueta   = Encode-HtmlText $etiquetaReporte
+    $safeMachine    = Encode-HtmlText $env:COMPUTERNAME
+    $safeVersion    = Encode-HtmlText $scriptVersion
+    $safeHistPath   = Encode-HtmlText $historyPath
 
     $html = @"
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<title>SysVanguard [$safeEtiqueta] - $(Get-Date -Format 'dd/MM/yyyy HH:mm')</title>
+<title>$safeBrandTitle [$safeEtiqueta] - $(Get-Date -Format 'dd/MM/yyyy HH:mm')</title>
 <style>
   body { font-family: 'Segoe UI', sans-serif; background:#1e1e1e; color:#e0e0e0; padding:2rem; }
-  h1 { color:#4fc3f7; margin-bottom:0.3rem; }
+  h1 { color:#4fc3f7; margin-bottom:0.2rem; }
+  .subtitle { color:#90a4ae; margin-top:0; margin-bottom:0.8rem; font-size:0.98rem; }
   h2 { color:#81c784; border-bottom:1px solid #444; padding-bottom:4px; margin-top:2rem; }
   h3, h4 { color:#b0bec5; margin-bottom:0.4rem; }
   table { border-collapse: collapse; width:100%; margin-top:0.5rem; }
@@ -501,22 +579,38 @@ $topProcsHtml
   .badge-neutral { background:#2d2d2d; color:#b0bec5; padding:2px 8px; border-radius:4px; display:inline-block; }
   .badge-stage { background:#0d47a1; color:#e3f2fd; padding:3px 10px; border-radius:4px; font-size:0.9rem; font-weight:600; display:inline-block; margin-left:8px; }
   .muted { color:#888; font-size:0.8rem; }
-  .chart-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:1rem; margin:1rem 0; }
+  .chart-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:1rem; margin:1rem 0; }
   .chart-card { background:#252525; border:1px solid #3a3a3a; border-radius:6px; padding:0.8rem 1rem; }
   .chart-card h4 { margin:0 0 0.6rem 0; color:#4fc3f7; font-size:0.95rem; }
   .bar-row { display:flex; align-items:center; margin:6px 0; font-size:0.85rem; }
-  .bar-label { width:110px; flex-shrink:0; color:#ccc; }
+  .bar-label { width:115px; flex-shrink:0; color:#ccc; }
   .bar-track { flex-grow:1; background:#141414; height:14px; border-radius:7px; overflow:hidden; border:1px solid #333; }
-  .bar-fill { height:100%; border-radius:7px; }
+  .bar-fill { height:100%; border-radius:7px; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
   .bar-before { background:#ffb74d; }
   .bar-after { background:#4fc3f7; }
   footer { margin-top:2rem; padding-top:1rem; border-top:1px solid #444; font-size:0.8rem; color:#888; }
   input.filtro { width:100%; padding:6px 10px; margin-top:0.5rem; background:#2d2d2d; color:#e0e0e0; border:1px solid #444; border-radius:4px; box-sizing:border-box; }
+  @media print {
+    body { background:#ffffff; color:#111111; padding:0.5rem; }
+    h1 { color:#0d47a1; }
+    h2 { color:#1b5e20; border-bottom:1px solid #ccc; }
+    h3, h4, .subtitle, .bar-label { color:#333333; }
+    th { background:#f0f0f0; color:#111111; }
+    th, td { border:1px solid #cccccc; color:#111111; }
+    .chart-card { background:#fafafa; border:1px solid #cccccc; }
+    .bar-track { background:#e0e0e0; border:1px solid #bbbbbb; }
+    .ok, .badge-ok { background:#e8f5e9; color:#1b5e20; border:1px solid #a5d6a7; }
+    .warn, .badge-warn { background:#fff8e1; color:#e65100; border:1px solid #ffe082; }
+    .fail { background:#ffebee; color:#b71c1c; border:1px solid #ef9a9a; }
+    input.filtro { display:none; }
+    #tabla-hosts { max-height:none !important; overflow:visible !important; }
+  }
 </style>
 </head>
 <body>
-<h1>Reporte de Auditoria y Rendimiento - SysVanguard <span class="badge-stage">$safeEtiqueta</span></h1>
-<p>Generado: $(Get-Date -Format 'dd/MM/yyyy HH:mm:ss') | Equipo: <strong>$safeMachine</strong> | Version: v$safeVersion</p>
+<h1>$safeBrandTitle <span class="badge-stage">$safeEtiqueta</span></h1>
+<p class="subtitle">$safeBrandSub</p>
+<p>Generado: $(Get-Date -Format 'dd/MM/yyyy HH:mm:ss') | Equipo: <strong>$safeMachine</strong> | Version: v$safeVersion$safeContacto</p>
 
 <h2>Resumen ejecutivo</h2>
 <ul class="resumen">
@@ -525,7 +619,7 @@ $resumenHtml
 
 $secciones
 
-<footer>SysVanguard v$safeVersion - Historial: $safeHistPath</footer>
+<footer>$safeNotaPie<br>SysVanguard v$safeVersion - Historial: $safeHistPath</footer>
 
 <script>
 function filtrarTabla(input, containerId) {
@@ -551,4 +645,4 @@ function filtrarTabla(input, containerId) {
     return $outPath
 }
 
-Export-ModuleMember -Function Get-Semaforo, Get-DefaultHistoryPath, Get-HistoryEntries, Get-ComparisonData, Show-ConsoleComparison, Save-History, New-HtmlReport
+Export-ModuleMember -Function Get-Semaforo, Get-ReportBranding, Get-DefaultHistoryPath, Get-HistoryEntries, Get-ComparisonData, Show-ConsoleComparison, Save-History, New-HtmlReport

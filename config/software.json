@@ -1,0 +1,92 @@
+{
+  "_metadata": {
+    "proyecto": "SysVanguard",
+    "descripcion": "Catalogo curado de software esencial y herramientas de diagnostico verificadas en el repositorio oficial de Microsoft WinGet."
+  },
+  "Paquetes": [
+    {
+      "id": "7zip.7zip",
+      "nombre": "7-Zip",
+      "categoria": "Utilidades Esenciales",
+      "patron_deteccion": "7-Zip*",
+      "descripcion": "Compresor y descompresor de archivos ligero, libre y de alto rendimiento (.7z, .zip, .rar)."
+    },
+    {
+      "id": "Notepad++.Notepad++",
+      "nombre": "Notepad++",
+      "categoria": "Utilidades Esenciales",
+      "patron_deteccion": "Notepad++*",
+      "descripcion": "Editor de texto rapido y liviano para inspeccionar logs, configuraciones y scripts."
+    },
+    {
+      "id": "SumatraPDF.SumatraPDF",
+      "nombre": "SumatraPDF",
+      "categoria": "Utilidades Esenciales",
+      "patron_deteccion": "SumatraPDF*",
+      "descripcion": "Lector de PDF, ePub y comics ultraligero sin servicios residentes en segundo plano."
+    },
+    {
+      "id": "ShareX.ShareX",
+      "nombre": "ShareX",
+      "categoria": "Utilidades Esenciales",
+      "patron_deteccion": "ShareX*",
+      "descripcion": "Herramienta avanzada de codigo abierto para capturas de pantalla y grabacion ligera."
+    },
+    {
+      "id": "Brave.Brave",
+      "nombre": "Brave Browser",
+      "categoria": "Navegadores",
+      "patron_deteccion": "Brave*",
+      "descripcion": "Navegador basado en Chromium con bloqueo nativo de rastreadores y publicidad."
+    },
+    {
+      "id": "Mozilla.Firefox",
+      "nombre": "Mozilla Firefox",
+      "categoria": "Navegadores",
+      "patron_deteccion": "Mozilla Firefox*",
+      "descripcion": "Navegador independiente enfocado en privacidad y bajo consumo de recursos."
+    },
+    {
+      "id": "Google.Chrome",
+      "nombre": "Google Chrome",
+      "categoria": "Navegadores",
+      "patron_deteccion": "Google Chrome*",
+      "descripcion": "Navegador estandar de Google para usuarios que requieren sincronizacion con su cuenta."
+    },
+    {
+      "id": "VideoLAN.VLC",
+      "nombre": "VLC Media Player",
+      "categoria": "Multimedia y Ofimatica",
+      "patron_deteccion": "VLC media player*",
+      "descripcion": "Reproductor multimedia universal con todos los codecs de audio y video integrados."
+    },
+    {
+      "id": "TheDocumentFoundation.LibreOffice",
+      "nombre": "LibreOffice",
+      "categoria": "Multimedia y Ofimatica",
+      "patron_deteccion": "LibreOffice*",
+      "descripcion": "Suite ofimatica completa y gratuita compatible con documentos Word, Excel y PowerPoint."
+    },
+    {
+      "id": "Microsoft.VCRedist.2015+.x64",
+      "nombre": "Microsoft Visual C++ 2015-2022 Redistributable (x64)",
+      "categoria": "Runtimes y Diagnostico",
+      "patron_deteccion": "Microsoft Visual C++ 2015-2022 Redistributable (x64)*",
+      "descripcion": "Librerias esenciales requeridas por la mayoria de juegos, programas y utilidades en Windows."
+    },
+    {
+      "id": "CrystalDewWorld.CrystalDiskInfo",
+      "nombre": "CrystalDiskInfo",
+      "categoria": "Runtimes y Diagnostico",
+      "patron_deteccion": "CrystalDiskInfo*",
+      "descripcion": "Visor grafico detallado de salud SMART, horas de encendido y temperatura para SSD/NVMe/HDD."
+    },
+    {
+      "id": "CPUID.HWMonitor",
+      "nombre": "CPUID HWMonitor",
+      "categoria": "Runtimes y Diagnostico",
+      "patron_deteccion": "CPUID HWMonitor*",
+      "descripcion": "Monitor de sensores termicos de CPU, GPU, placa base, voltajes y velocidad de ventiladores."
+    }
+  ]
+}

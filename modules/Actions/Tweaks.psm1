@@ -280,20 +280,22 @@ function Get-AllTweaksStatus {
             $tVal = $prop.Value
             $st = Test-SingleTweakActive -TweakId $tId -TweakObj $tVal -SavedState $saved
 
+            $reqReboot = ($tVal.PSObject.Properties['requiere_reinicio'] -and $tVal.requiere_reinicio -eq $true)
             $itemInfo = [PSCustomObject]@{
-                Indice          = $globalIdx
-                Id              = $tId
-                NivelKey        = $secName
-                NivelNumero     = $nm.Numero
-                Nombre          = $tVal.nombre
-                Descripcion     = $tVal.descripcion
-                Advertencia     = $tVal.advertencia_riesgo
-                Activo          = $st.Activo
-                Completo        = $st.Completo
-                Parcial         = $st.Parcial
-                EstadoTexto     = $st.EstadoTexto
-                TieneBackup     = $st.TieneBackup
-                TweakDefinition = $tVal
+                Indice           = $globalIdx
+                Id               = $tId
+                NivelKey         = $secName
+                NivelNumero      = $nm.Numero
+                Nombre           = $tVal.nombre
+                Descripcion      = $tVal.descripcion
+                Advertencia      = $tVal.advertencia_riesgo
+                RequiereReinicio = $reqReboot
+                Activo           = $st.Activo
+                Completo         = $st.Completo
+                Parcial          = $st.Parcial
+                EstadoTexto      = $st.EstadoTexto
+                TieneBackup      = $st.TieneBackup
+                TweakDefinition  = $tVal
             }
             $itemsNivel += $itemInfo
             $todosLosTweaks += $itemInfo
@@ -651,6 +653,7 @@ function Enable-TweakProfile {
     }
 
     Write-Host ""
+    $requirioReinicio = $false
     foreach ($item in $nivelObj.Items) {
         if ($item.Completo -and $item.Id -notin @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup')) {
             Write-Host "  [=] Ya estaba activo (omitido): $($item.Nombre)" -ForegroundColor DarkGray
@@ -665,8 +668,12 @@ function Enable-TweakProfile {
             }
         }
         Invoke-Tweak -TweakId $item.Id -NivelKey $NivelKey | Out-Null
+        if ($item.RequiereReinicio) { $requirioReinicio = $true }
     }
     Write-Host "`n[COMPLETADO] El perfil '$NivelKey' ha sido activado y respaldado." -ForegroundColor Green
+    if ($requirioReinicio) {
+        Write-Host "[AVISO] Al menos uno de los ajustes aplicados requiere REINICIAR Windows para surtir efecto completo." -ForegroundColor Yellow
+    }
 }
 
 function Disable-TweakProfile {

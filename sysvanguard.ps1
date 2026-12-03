@@ -17,7 +17,7 @@ param(
     [switch]$Gui
 )
 
-$ScriptVersion = "0.8.1"
+$ScriptVersion = "0.9.0"
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
@@ -136,6 +136,12 @@ function Invoke-AuditWorkflow {
         if ($discosAlerta -eq 0) { Write-Host "  [OK]     Discos y SMART: saludables" -ForegroundColor Green }
         else                     { Write-Host "  [ALERTA] Discos y SMART: $discosAlerta disco(s) con alertas de salud o errores SMART" -ForegroundColor Red }
 
+        if ($null -ne $report.Hardware.DriverErrorCount) {
+            $drvE = [int]$report.Hardware.DriverErrorCount
+            if ($drvE -eq 0) { Write-Host "  [OK]     Drivers PnP: 0 errores en Administrador de Dispositivos" -ForegroundColor Green }
+            else             { Write-Host "  [WARN]   Drivers PnP: $drvE dispositivo(s) con error de controlador" -ForegroundColor Yellow }
+        }
+
         if ($null -ne $report.Hardware.WearPct) {
             $w = $report.Hardware.WearPct
             if ($w -lt 20)     { Write-Host "  [OK]     Bateria: desgaste $w%" -ForegroundColor Green }
@@ -147,6 +153,22 @@ function Invoke-AuditWorkflow {
             if ($t -lt 75)     { Write-Host "  [OK]     CPU Temp: $t C" -ForegroundColor Green }
             elseif ($t -lt 90) { Write-Host "  [WARN]   CPU Temp elevada: $t C" -ForegroundColor Yellow }
             else               { Write-Host "  [ALERTA] CPU Temp critica: $t C" -ForegroundColor Red }
+        }
+    }
+    if ($report.Contains('SystemState') -and $null -ne $report.SystemState) {
+        $st = $report.SystemState
+        if ($null -ne $st.TiempoArranqueSeg) {
+            $bClr = if ($st.TiempoArranqueSeg -le 30) { 'Green' } elseif ($st.TiempoArranqueSeg -le 60) { 'Yellow' } else { 'Red' }
+            Write-Host "  [INFO]   Ultimo arranque de Windows: $($st.TiempoArranque)" -ForegroundColor $bClr
+        }
+        if ($st.BsodCount30d -gt 0) {
+            Write-Host "  [ALERTA] Estabilidad: $($st.PantallazosBSOD)" -ForegroundColor Red
+        }
+        if ($st.RebootPendingBool) {
+            Write-Host "  [WARN]   Reinicio pendiente: $($st.ReinicioPendiente)" -ForegroundColor Yellow
+        }
+        if ($st.BitLockerSistema -like 'ACTIVO*') {
+            Write-Host "  [WARN]   BitLocker: $($st.BitLockerSistema)" -ForegroundColor Yellow
         }
     }
     if ($report.Contains('CriticalEvents') -and $null -ne $report.CriticalEvents) {
@@ -307,15 +329,16 @@ function Show-MainMenu {
             }
         }
 
-        Write-Host "  --- HISTORIAL, PERFILES E INTERFAZ GRAFICA ---" -ForegroundColor Cyan
+        Write-Host "  --- HISTORIAL, PERFILES, SOFTWARE E INTERFAZ GRAFICA ---" -ForegroundColor Cyan
         Write-Host "  6) [HISTORIAL] Ver Comparativa Estadistica y Corridas Registradas en este Equipo" -ForegroundColor White
         Write-Host "  7) [PERFILES]  Gestor de Tweaks Reversibles (3 Niveles: Activar / Desactivar / Revertir)" -ForegroundColor Yellow
         Write-Host "                 Estado detectado hoy: $resumenTweaks" -ForegroundColor DarkGray
-        Write-Host "  8) [GUI BETA]  Abrir Ventana Grafica Interactiva (WPF Modo Oscuro estilo WinUtil)" -ForegroundColor Magenta
+        Write-Host "  8) [WINGET]    Instalador de Software Esencial y Herramientas Verificadas" -ForegroundColor Cyan
+        Write-Host "  9) [GUI]       Abrir Ventana Grafica Interactiva (WPF Modo Oscuro + 4 Pestanas)" -ForegroundColor Magenta
         Write-Host "  0) Salir" -ForegroundColor Red
         Write-Host ""
 
-        $opcion = (Read-Host "Selecciona una opcion (1-8, 0 para salir)").Trim()
+        $opcion = (Read-Host "Selecciona una opcion (1-9, 0 para salir)").Trim()
 
         switch ($opcion) {
             "1" {
@@ -401,6 +424,9 @@ function Show-MainMenu {
                 Show-TweaksMenu
             }
             "8" {
+                Show-SoftwareMenu
+            }
+            "9" {
                 Write-Host "`nAbriendo ventana grafica de SysVanguard (cierrala para regresar al menu de consola)..." -ForegroundColor Magenta
                 Show-SysVanguardGui -ScriptVersion $ScriptVersion
             }

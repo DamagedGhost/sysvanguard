@@ -1,11 +1,164 @@
 <#
     SystemState.psm1
-    Estado general (uptime/activacion), auditoria de red/DNS/Proxy/hosts,
-    inventario de programas y errores criticos agrupados por causa (Proveedor+Id).
+    Estado general (uptime, tiempo real de arranque de Windows, activacion, BitLocker,
+    reinicio pendiente, pantallazos azules BSOD/Minidumps recientes y salud rapida CBS),
+    auditoria de red/DNS/Proxy/hosts, inventario de programas y errores criticos agrupados.
 #>
 
+function Get-LastBootDuration {
+    param([datetime]$LastBootUpTime)
+
+    # 1. Fuente primaria: Microsoft-Windows-Diagnostics-Performance/Operational (Event ID 100)
+    try {
+        $ev100 = Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 100 } -MaxEvents 1 -ErrorAction Stop
+        if ($ev100) {
+            $xml = [xml]$ev100.ToXml()
+            $bootMsNode = $xml.Event.EventData.Data | Where-Object { $_.Name -eq 'BootTime' } | Select-Object -First 1
+            if ($bootMsNode -and $bootMsNode.'#text') {
+                $sec = [math]::Round(([double]$bootMsNode.'#text') / 1000.0, 1)
+                if ($sec -gt 0 -and $sec -lt 1800) {
+                    return [ordered]@{
+                        Seconds = $sec
+                        Detalle = "$sec s (Diagnostics-Performance)"
+                    }
+                }
+            }
+        }
+    } catch {}
+
+    # 2. Fallback universal (compatible incluso si DiagTrack/DPS fue deshabilitado o hubo Inicio Rapido):
+    # Delta entre LastBootUpTime y el arranque del subsistema de servicios (EventLog ID 6005)
+    try {
+        $ev6005 = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 6005; StartTime = $LastBootUpTime.AddSeconds(-5) } -ErrorAction Stop |
+            Sort-Object TimeCreated | Select-Object -First 1
+        if ($ev6005) {
+            $sec = [math]::Round(($ev6005.TimeCreated - $LastBootUpTime).TotalSeconds, 1)
+            if ($sec -gt 0 -and $sec -lt 1800) {
+                return [ordered]@{
+                    Seconds = $sec
+                    Detalle = "$sec s (Inicio de Kernel y Servicios)"
+                }
+            }
+        }
+    } catch {}
+
+    return [ordered]@{
+        Seconds = $null
+        Detalle = "No disponible"
+    }
+}
+
+function Test-SystemRebootPending {
+    $motivos = @()
+    if (Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending' -ErrorAction SilentlyContinue) {
+        $motivos += "CBS/Update"
+    }
+    if (Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired' -ErrorAction SilentlyContinue) {
+        $motivos += "Windows Update"
+    }
+    try {
+        $sm = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name 'PendingFileRenameOperations' -ErrorAction SilentlyContinue
+        if ($sm -and $sm.PendingFileRenameOperations -and @($sm.PendingFileRenameOperations | Where-Object { $_ }).Count -gt 0) {
+            $motivos += "Renombrado de archivos"
+        }
+    } catch {}
+
+    return [ordered]@{
+        Pendiente = ($motivos.Count -gt 0)
+        Detalle   = if ($motivos.Count -gt 0) { "SI ($($motivos -join ', '))" } else { "No" }
+    }
+}
+
+function Get-BitLockerQuickStatus {
+    try {
+        $shell = New-Object -ComObject Shell.Application
+        $driveItem = $shell.NameSpace(17).ParseName("$env:SystemDrive\")
+        if ($driveItem) {
+            $code = $driveItem.ExtendedProperty("System.Volume.BitLockerProtection")
+            switch ($code) {
+                1 { return "ACTIVO (Unidad protegida - Resguardar clave antes de tocar BIOS)" }
+                2 { return "Desactivado / Sin cifrado" }
+                3 { return "Cifrando en curso" }
+                4 { return "Descifrando en curso" }
+                5 { return "SUSPENDIDO" }
+                6 { return "BLOQUEADO" }
+                default { return "Desactivado / Sin cifrado" }
+            }
+        }
+    } catch {}
+    return "Desconocido"
+}
+
+function Get-RecentBsodSummary {
+    $cutoff = (Get-Date).AddDays(-30)
+    $dumpFiles = @()
+    $minidumpDir = Join-Path $env:SystemRoot "Minidump"
+    if (Test-Path -LiteralPath $minidumpDir -ErrorAction SilentlyContinue) {
+        $dumpFiles += @(Get-ChildItem -LiteralPath $minidumpDir -Filter "*.dmp" -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $cutoff })
+    }
+    $memDmp = Join-Path $env:SystemRoot "MEMORY.DMP"
+    if (Test-Path -LiteralPath $memDmp -ErrorAction SilentlyContinue) {
+        $mItem = Get-Item -LiteralPath $memDmp -ErrorAction SilentlyContinue
+        if ($mItem -and $mItem.LastWriteTime -ge $cutoff) { $dumpFiles += $mItem }
+    }
+
+    $bugCheckEvents = @()
+    try {
+        $bugCheckEvents = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1001; ProviderName = 'Microsoft-Windows-WER-SystemErrorReporting'; StartTime = $cutoff } -ErrorAction SilentlyContinue)
+    } catch {}
+
+    $count = [math]::Max($dumpFiles.Count, $bugCheckEvents.Count)
+    $ultimaFecha = $null
+    if ($dumpFiles.Count -gt 0) {
+        $ultimaFecha = ($dumpFiles | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime.ToString('dd/MM/yyyy HH:mm')
+    } elseif ($bugCheckEvents.Count -gt 0) {
+        $ultimaFecha = ($bugCheckEvents | Sort-Object TimeCreated -Descending | Select-Object -First 1).TimeCreated.ToString('dd/MM/yyyy HH:mm')
+    }
+
+    return [ordered]@{
+        Count   = $count
+        Detalle = if ($count -gt 0) { "ALERTA: $count pantallazo(s) azul(es) en ultimos 30d (Ultimo: $ultimaFecha)" } else { "0 en ultimos 30 dias" }
+    }
+}
+
+function Get-CbsImageQuickHealth {
+    # Lectura instantanea de banderas de corrupcion CBS en Registro + DISM /CheckHealth si es Admin
+    try {
+        $cbsKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing'
+        if (Test-Path -LiteralPath "$cbsKey\ComponentStoreCorrupt" -ErrorAction SilentlyContinue) {
+            return "ALERTA: Almacen de componentes marcado como corrupto (ejecutar DISM /RestoreHealth)"
+        }
+    } catch {}
+
+    $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if ($isAdmin) {
+        try {
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = "Dism.exe"
+            $psi.Arguments = "/Online /Cleanup-Image /CheckHealth /English"
+            $psi.RedirectStandardOutput = $true
+            $psi.UseShellExecute = $false
+            $psi.CreateNoWindow = $true
+            $p = [System.Diagnostics.Process]::Start($psi)
+            if ($p.WaitForExit(10000)) {
+                $out = $p.StandardOutput.ReadToEnd()
+                if ($out -match 'No component store corruption detected') {
+                    return "Saludable (DISM CheckHealth OK)"
+                } elseif ($out -match 'repairable') {
+                    return "Corrupcion reparable detectada (DISM)"
+                } elseif ($p.ExitCode -ne 0) {
+                    return "Advertencia DISM (Codigo $($p.ExitCode))"
+                }
+            } else {
+                try { $p.Kill() } catch {}
+            }
+        } catch {}
+    }
+    return "Sin indicadores de corrupcion CBS"
+}
+
 function Get-SystemState {
-    Write-Host "`n=== Estado general del sistema ===" -ForegroundColor Cyan
+    Write-Host "`n=== Estado general, Arranque, Integridad y BitLocker ===" -ForegroundColor Cyan
     $os = Get-CimInstance Win32_OperatingSystem
     $uptime = (Get-Date) - $os.LastBootUpTime
     $lastUpdate = Get-HotFix -ErrorAction SilentlyContinue | Sort-Object InstalledOn -Descending | Select-Object -First 1
@@ -17,23 +170,36 @@ function Get-SystemState {
         $activation = if ($lic) { "Activado" } else { "No activado" }
     } catch { }
 
+    $bootInfo   = Get-LastBootDuration -LastBootUpTime $os.LastBootUpTime
+    $rebootInfo = Test-SystemRebootPending
+    $bitlocker  = Get-BitLockerQuickStatus
+    $bsodInfo   = Get-RecentBsodSummary
+    $cbsHealth  = Get-CbsImageQuickHealth
+
     $state = [PSCustomObject]@{
-        SO             = $os.Caption
-        Build          = $os.Version
-        UltimoArranque = $os.LastBootUpTime
-        UptimeDias     = [math]::Round($uptime.TotalDays, 1)
-        UltimoUpdate   = $ultimoUpdate
-        Activacion     = $activation
+        SO                = $os.Caption
+        Build             = $os.Version
+        UltimoArranque    = $os.LastBootUpTime
+        TiempoArranqueSeg = $bootInfo.Seconds
+        TiempoArranque    = $bootInfo.Detalle
+        UptimeDias        = [math]::Round($uptime.TotalDays, 1)
+        ReinicioPendiente = $rebootInfo.Detalle
+        RebootPendingBool = $rebootInfo.Pendiente
+        PantallazosBSOD   = $bsodInfo.Detalle
+        BsodCount30d      = $bsodInfo.Count
+        IntegridadImagen  = $cbsHealth
+        BitLockerSistema  = $bitlocker
+        UltimoUpdate      = $ultimoUpdate
+        Activacion        = $activation
     }
 
-    $state | Format-List | Out-Host
+    $state | Select-Object SO, Build, TiempoArranque, UptimeDias, ReinicioPendiente, PantallazosBSOD, IntegridadImagen, BitLockerSistema, Activacion | Format-List | Out-Host
     return $state
 }
 
 function Get-NetworkAndHostsAudit {
     Write-Host "`n=== Auditoria de Red, DNS, Proxy y archivo hosts ===" -ForegroundColor Cyan
 
-    # 1. Proxy del sistema (frecuentemente secuestrado por adware/malware o restos de VPN)
     $proxyActivo = $false
     $proxyDetalle = "Desactivado (Conexion directa)"
     try {
@@ -52,15 +218,13 @@ function Get-NetworkAndHostsAudit {
     $colorProxy = if ($proxyActivo) { 'Yellow' } else { 'Green' }
     Write-Host "Proxy del sistema: $proxyDetalle" -ForegroundColor $colorProxy
 
-    # 2. Archivo hosts (C:\Windows\System32\drivers\etc\hosts)
     $hostsPath = "$env:SystemRoot\System32\drivers\etc\hosts"
     $hostsEntries = @()
-    if (Test-Path $hostsPath) {
-        $rawLines = Get-Content -Path $hostsPath -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $hostsPath) {
+        $rawLines = Get-Content -LiteralPath $hostsPath -ErrorAction SilentlyContinue
         foreach ($line in $rawLines) {
             $trimmed = $line.Trim()
             if (-not $trimmed -or $trimmed.StartsWith('#')) { continue }
-            # Ignorar entradas estandar de localhost y Docker Desktop local
             if ($trimmed -match '^(127\.0\.0\.1|::1)\s+(localhost|localhost\.localdomain|kubernetes\.docker\.internal)(\s+#.*)?$') { continue }
             if ($trimmed -match '\b(host|gateway)\.docker\.internal$') { continue }
             $hostsEntries += [PSCustomObject]@{
@@ -78,7 +242,6 @@ function Get-NetworkAndHostsAudit {
         }
     }
 
-    # 3. Adaptadores activos y servidores DNS
     $adaptadores = @()
     try {
         $nics = Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=True" -ErrorAction SilentlyContinue
@@ -87,9 +250,9 @@ function Get-NetworkAndHostsAudit {
             $gw   = @($nic.DefaultIPGateway) -join ', '
             $dns  = if ($nic.DNSServerSearchOrder) { ($nic.DNSServerSearchOrder -join ', ') } else { "Automatico / Sin DNS" }
             $adaptadores += [PSCustomObject]@{
-                Adaptador = $nic.Description
-                IPv4      = $ipv4
-                Gateway   = $gw
+                Adaptador     = $nic.Description
+                IPv4          = $ipv4
+                Gateway       = $gw
                 ServidoresDNS = $dns
             }
         }
