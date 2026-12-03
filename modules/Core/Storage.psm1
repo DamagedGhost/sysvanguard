@@ -8,8 +8,8 @@
       y SysVanguard, al ejecutarse como Administrador, restauraba esos valores en HKLM o en servicios
       (escalada de privilegios). Este modulo deja la carpeta como:
         - SYSTEM y Administradores: Control total
-        - Usuarios: Solo lectura
-        - Propietario: Administradores (se retira cualquier ACE explicita plantada previamente)
+        - Usuarios: Solo lectura (RX)
+        - Propietario: Administradores
 #>
 
 $script:SvDataDirProtegido = $null
@@ -26,13 +26,29 @@ function Test-SysVanguardDataDirSecure {
         $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
         # SIDs de baja confianza que NUNCA deben poder escribir: Usuarios, Usuarios autenticados, Todos, CREATOR OWNER, INTERACTIVE
         $sidsInseguros = @('S-1-5-32-545', 'S-1-5-11', 'S-1-1-0', 'S-1-3-0', 'S-1-5-4')
-        $derechosEscritura = [System.Security.AccessControl.FileSystemRights]'Write, Modify, FullControl, CreateFiles, AppendData, WriteData, Delete, ChangePermissions, TakeOwnership'
+
+        # IMPORTANTE: Usar SOLO bits atomicos de escritura/borrado/permisos (NO 'Modify' ni 'FullControl',
+        # porque esos flags compuestos incluyen ReadAndExecute/Synchronize y daban falso positivo sobre Usuarios:RX)
+        $writeBits = (
+            [int][System.Security.AccessControl.FileSystemRights]::WriteData -bor
+            [int][System.Security.AccessControl.FileSystemRights]::AppendData -bor
+            [int][System.Security.AccessControl.FileSystemRights]::WriteExtendedAttributes -bor
+            [int][System.Security.AccessControl.FileSystemRights]::WriteAttributes -bor
+            [int][System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
+            [int][System.Security.AccessControl.FileSystemRights]::Delete -bor
+            [int][System.Security.AccessControl.FileSystemRights]::ChangePermissions -bor
+            [int][System.Security.AccessControl.FileSystemRights]::TakeOwnership -bor
+            0x40000000 -bor  # GENERIC_WRITE
+            0x10000000       # GENERIC_ALL
+        )
+
         foreach ($ace in $acl.Access) {
             if ($ace.AccessControlType -ne 'Allow') { continue }
             $sid = $null
             try { $sid = $ace.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { continue }
             $esInseguro = ($sid -in $sidsInseguros) -or ($sid -like 'S-1-5-21-*')
-            if ($esInseguro -and (($ace.FileSystemRights -band $derechosEscritura) -ne 0)) { return $false }
+            $rightsInt = [int]$ace.FileSystemRights
+            if ($esInseguro -and (($rightsInt -band $writeBits) -ne 0)) { return $false }
         }
         $owner = (New-Object Security.Principal.NTAccount($acl.Owner)).Translate([Security.Principal.SecurityIdentifier]).Value
         return ($owner -in @('S-1-5-32-544', 'S-1-5-18'))
@@ -46,15 +62,21 @@ function Protect-SysVanguardDataDir {
     if (-not (Test-SysVanguardAdmin)) { return $false }
     if ($script:SvDataDirProtegido -eq $Path) { return $true }
 
+    # Si ya esta correctamente endurecida, marcar en cache y no volver a ejecutar icacls/takeown
+    if (Test-SysVanguardDataDirSecure -Path $Path) {
+        $script:SvDataDirProtegido = $Path
+        return $true
+    }
+
     try {
-        # 1. Tomar propiedad (Administradores) de la carpeta y de todo lo que contenga, incluso archivos plantados con DENY
+        # 1. Tomar propiedad (Administradores) de la carpeta y su contenido
         & takeown.exe /F "$Path" /A /R /D S 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { & takeown.exe /F "$Path" /A /R /D Y 2>&1 | Out-Null }
 
-        # 2. Romper herencia de ProgramData y dejar solo SYSTEM/Admins (Control total) + Usuarios (Lectura)
-        & icacls.exe "$Path" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /Q 2>&1 | Out-Null
+        # 2. Romper herencia de ProgramData y dejar solo SYSTEM/Admins (F) + Usuarios (RX) con un /grant:r por SID
+        & icacls.exe "$Path" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' /grant:r '*S-1-5-32-544:(OI)(CI)F' /grant:r '*S-1-5-32-545:(OI)(CI)RX' /Q 2>&1 | Out-Null
 
-        # 3. Retirar ACEs explicitas de los archivos existentes (ej. "felip: Control total") y heredar solo de la carpeta
+        # 3. Restablecer ACEs explicitas de archivos hijos para que hereden solo de la carpeta endurecida
         if (Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue) {
             & icacls.exe "$Path\*" /reset /T /C /Q 2>&1 | Out-Null
         }

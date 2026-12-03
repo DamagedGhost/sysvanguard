@@ -117,13 +117,18 @@ function Show-SysVanguardGui {
     $script:TweakCheckboxes    = @{}
     $script:SoftwareCheckboxes = @{}
     $script:BgTask = @{
-        Busy        = $false
-        PowerShell  = $null
-        Runspace    = $null
-        AsyncResult = $null
-        Timer       = $null
-        LogQueue    = $null
-        Cancelled   = $false
+        Busy           = $false
+        PowerShell     = $null
+        Runspace       = $null
+        AsyncResult    = $null
+        Timer          = $null
+        LogQueue       = $null
+        LogToSondeoBox = $false
+        OnComplete     = $null
+        InfoReadIndex  = 0
+        WarnReadIndex  = 0
+        ErrReadIndex   = 0
+        Cancelled      = $false
     }
 
     $SetUiBusy = {
@@ -152,6 +157,8 @@ function Show-SysVanguardGui {
 
         if ($script:BgTask.Busy) { return }
 
+        Write-Host "`n[GUI] $BusyStatus" -ForegroundColor Cyan
+
         $logQueue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]'
         $rs = [RunspaceFactory]::CreateRunspace()
         $rs.Open()
@@ -160,11 +167,16 @@ function Show-SysVanguardGui {
         $ps.Runspace = $rs
         [void]$ps.AddScript($WorkerScript).AddArgument($rootDir).AddArgument($WorkerArgs).AddArgument($logQueue)
 
-        $script:BgTask.PowerShell  = $ps
-        $script:BgTask.Runspace    = $rs
-        $script:BgTask.LogQueue    = $logQueue
-        $script:BgTask.Cancelled   = $false
-        $script:BgTask.AsyncResult = $ps.BeginInvoke()
+        $script:BgTask.PowerShell     = $ps
+        $script:BgTask.Runspace       = $rs
+        $script:BgTask.LogQueue       = $logQueue
+        $script:BgTask.LogToSondeoBox = $LogToSondeoBox
+        $script:BgTask.OnComplete     = $OnComplete
+        $script:BgTask.InfoReadIndex  = 0
+        $script:BgTask.WarnReadIndex  = 0
+        $script:BgTask.ErrReadIndex   = 0
+        $script:BgTask.Cancelled      = $false
+        $script:BgTask.AsyncResult    = $ps.BeginInvoke()
 
         & $SetUiBusy $true $BusyStatus
 
@@ -172,48 +184,103 @@ function Show-SysVanguardGui {
         $timer.Interval = [TimeSpan]::FromMilliseconds(150)
         $script:BgTask.Timer = $timer
 
-        $timer.Add_Tick(({
+        # IMPORTANTE: NO usar .GetNewClosure() aqui, porque crea un modulo dinamico anonimo
+        # donde $script:BgTask seria $null y el timer nunca detectaria IsCompleted!
+        $timer.Add_Tick({
+            $task = $script:BgTask
+            if (-not $task -or -not $task.Busy) { return }
+
+            # 1. Volcar mensajes de progreso hacia la GUI y la terminal en tiempo real
             $msg = $null
-            while ($script:BgTask.LogQueue -and $script:BgTask.LogQueue.TryDequeue([ref]$msg)) {
-                if ($LogToSondeoBox) {
+            while ($task.LogQueue -and $task.LogQueue.TryDequeue([ref]$msg)) {
+                Write-Host "  $msg" -ForegroundColor Cyan
+                if ($task.LogToSondeoBox) {
                     $TxtLogSondeo.AppendText("$msg`r`n")
                     $TxtLogSondeo.ScrollToEnd()
                 }
                 $TxtStatusBar.Text = $msg
             }
 
-            if ($script:BgTask.AsyncResult -and $script:BgTask.AsyncResult.IsCompleted) {
-                $script:BgTask.Timer.Stop()
+            # 2. Replicar Write-Host (Information), Warning y Error del Runspace a la terminal
+            if ($task.PowerShell) {
+                $infoStream = $task.PowerShell.Streams.Information
+                while ($task.InfoReadIndex -lt $infoStream.Count) {
+                    $line = [string]$infoStream[$task.InfoReadIndex].MessageData
+                    $task.InfoReadIndex++
+                    if ($line -and $line.Trim()) { Write-Host $line }
+                }
+                $warnStream = $task.PowerShell.Streams.Warning
+                while ($task.WarnReadIndex -lt $warnStream.Count) {
+                    Write-Host "[WARN] $($warnStream[$task.WarnReadIndex].Message)" -ForegroundColor Yellow
+                    $task.WarnReadIndex++
+                }
+                $errStream = $task.PowerShell.Streams.Error
+                while ($task.ErrReadIndex -lt $errStream.Count) {
+                    Write-Host "[ERROR] $($errStream[$task.ErrReadIndex].Exception.Message)" -ForegroundColor Red
+                    $task.ErrReadIndex++
+                }
+            }
+
+            # 3. Detectar finalizacion del Runspace
+            if ($task.AsyncResult -and $task.AsyncResult.IsCompleted) {
+                $task.Timer.Stop()
                 $resultObj = $null
                 $hadError = $null
+                $logToBox = $task.LogToSondeoBox
+                $cbComplete = $task.OnComplete
 
                 try {
-                    if (-not $script:BgTask.Cancelled) {
-                        $resultObj = $script:BgTask.PowerShell.EndInvoke($script:BgTask.AsyncResult)
+                    if (-not $task.Cancelled) {
+                        $resultObj = $task.PowerShell.EndInvoke($task.AsyncResult)
                     }
-                    if ($script:BgTask.PowerShell.Streams.Error.Count -gt 0) {
-                        $hadError = ($script:BgTask.PowerShell.Streams.Error | Select-Object -First 1).Exception.Message
+                    # Drenar cualquier mensaje pendiente tras EndInvoke antes de liberar el Runspace
+                    $remMsg = $null
+                    while ($task.LogQueue -and $task.LogQueue.TryDequeue([ref]$remMsg)) {
+                        Write-Host "  $remMsg" -ForegroundColor Cyan
+                        if ($logToBox) { $TxtLogSondeo.AppendText("$remMsg`r`n") }
+                    }
+                    $infoFinal = $task.PowerShell.Streams.Information
+                    while ($task.InfoReadIndex -lt $infoFinal.Count) {
+                        $lineF = [string]$infoFinal[$task.InfoReadIndex].MessageData
+                        $task.InfoReadIndex++
+                        if ($lineF -and $lineF.Trim()) { Write-Host $lineF }
+                    }
+                    $warnFinal = $task.PowerShell.Streams.Warning
+                    while ($task.WarnReadIndex -lt $warnFinal.Count) {
+                        Write-Host "[WARN] $($warnFinal[$task.WarnReadIndex].Message)" -ForegroundColor Yellow
+                        $task.WarnReadIndex++
+                    }
+                    if ($task.PowerShell.Streams.Error.Count -gt 0) {
+                        while ($task.ErrReadIndex -lt $task.PowerShell.Streams.Error.Count) {
+                            Write-Host "[ERROR] $($task.PowerShell.Streams.Error[$task.ErrReadIndex].Exception.Message)" -ForegroundColor Red
+                            $task.ErrReadIndex++
+                        }
+                        $hadError = ($task.PowerShell.Streams.Error | Select-Object -First 1).Exception.Message
                     }
                 } catch {
                     $hadError = $_.Exception.Message
+                    Write-Host "[ERROR] $hadError" -ForegroundColor Red
                 } finally {
-                    try { $script:BgTask.PowerShell.Dispose() } catch {}
-                    try { $script:BgTask.Runspace.Close(); $script:BgTask.Runspace.Dispose() } catch {}
-                    $script:BgTask.PowerShell  = $null
-                    $script:BgTask.Runspace    = $null
-                    $script:BgTask.AsyncResult = $null
+                    try { $task.PowerShell.Dispose() } catch {}
+                    try { $task.Runspace.Close(); $task.Runspace.Dispose() } catch {}
+                    $task.PowerShell  = $null
+                    $task.Runspace    = $null
+                    $task.AsyncResult = $null
+                    $task.OnComplete  = $null
                 }
 
-                if ($script:BgTask.Cancelled) {
+                if ($task.Cancelled) {
+                    Write-Host "[GUI] Operacion detenida por el usuario." -ForegroundColor Yellow
                     & $SetUiBusy $false "Operacion detenida por el usuario."
-                    if ($LogToSondeoBox) { $TxtLogSondeo.AppendText("`r`n[CANCELADO] Tarea detenida por el usuario.`r`n") }
+                    if ($logToBox) { $TxtLogSondeo.AppendText("`r`n[CANCELADO] Tarea detenida por el usuario.`r`n") }
                 } else {
                     $doneText = if ($hadError) { "Completado con aviso: $hadError" } else { "Operacion completada correctamente." }
+                    Write-Host "[GUI] $doneText" -ForegroundColor $(if ($hadError) { 'Yellow' } else { 'Green' })
                     & $SetUiBusy $false $doneText
-                    if ($OnComplete) { & $OnComplete $resultObj $hadError }
+                    if ($cbComplete) { & $cbComplete $resultObj $hadError }
                 }
             }
-        }).GetNewClosure())
+        })
 
         $timer.Start()
     }
@@ -611,14 +678,14 @@ function Show-SysVanguardGui {
             return $Cfg.NeedsReboot
         }
 
-        & $StartBackgroundWork "Aplicando $($seleccionados.Count) ajuste(s)..." $workerApply @{ Items = $itemsPayload; CreateRestorePoint = $crearRp; NeedsReboot = $requiereReboot } $false ({
+        & $StartBackgroundWork "Aplicando $($seleccionados.Count) ajuste(s)..." $workerApply @{ Items = $itemsPayload; CreateRestorePoint = $crearRp; NeedsReboot = $requiereReboot } $false {
             param($OutResult, $ErrMsg)
             & $RefreshTweaksUi
             $needRb = ($OutResult | Select-Object -Last 1) -eq $true
             $extraRb = if ($needRb) { "`n`n[i] AVISO: Al menos uno de los ajustes aplicados requiere REINICIAR Windows para surtir efecto completo." } else { "" }
             if ($needRb) { $TxtStatusBar.Text = "Tweaks aplicados OK | Pendiente reiniciar Windows para efecto completo." }
             [System.Windows.MessageBox]::Show("Se aplicaron y respaldaron los ajustes seleccionados correctamente.$extraRb", "SysVanguard", 'OK', 'Information') | Out-Null
-        }).GetNewClosure()
+        }
     })
 
     $BtnRevertirTweaks.Add_Click({
