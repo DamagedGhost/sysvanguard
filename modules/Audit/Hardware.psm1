@@ -3,8 +3,7 @@
     Salud de disco + contadores SMART profundos (Get-StorageReliabilityCounter),
     espacio libre en unidades logicas, temperatura de CPU y bateria (si aplica).
     La temperatura via WMI (MSAcpi_ThermalZoneTemperature) no esta disponible
-    en todos los fabricantes; si el driver no la expone, se usa o complementa
-    con la temperatura SMART de los discos o se omite silenciosamente.
+    en todos los fabricantes; si el driver no la expone, se omite silenciosamente.
 #>
 
 function Get-HardwareStatus {
@@ -12,24 +11,37 @@ function Get-HardwareStatus {
 
     # ---------- Discos fisicos + Contadores SMART ----------
     $rawPhysical = @(Get-PhysicalDisk -ErrorAction SilentlyContinue)
-    $disks = foreach ($d in $rawPhysical) {
+    $disks = @(foreach ($d in $rawPhysical) {
         $smart = $null
         try {
             $smart = Get-StorageReliabilityCounter -PhysicalDisk $d -ErrorAction SilentlyContinue
         } catch {}
 
-        $tempDisco   = if ($smart -and $null -ne $smart.Temperature -and $smart.Temperature -gt 0) { "$($smart.Temperature) C" } else { "N/D" }
-        $wearDisco   = if ($smart -and $null -ne $smart.Wear -and $smart.Wear -ge 0) { "$($smart.Wear)%" } else { "N/D" }
-        $horasUso    = if ($smart -and $null -ne $smart.PowerOnHours) { $smart.PowerOnHours } else { "N/D" }
-        $errLectura  = if ($smart -and $null -ne $smart.ReadErrorsUncorrected) { $smart.ReadErrorsUncorrected } elseif ($smart -and $null -ne $smart.ReadErrorsTotal) { $smart.ReadErrorsTotal } else { 0 }
-        $errEscritura= if ($smart -and $null -ne $smart.WriteErrorsUncorrected) { $smart.WriteErrorsUncorrected } elseif ($smart -and $null -ne $smart.WriteErrorsTotal) { $smart.WriteErrorsTotal } else { 0 }
+        $tempDisco = if ($smart -and $null -ne $smart.Temperature -and $smart.Temperature -gt 0 -and $smart.Temperature -lt 150) { "$($smart.Temperature) C" } else { "N/D" }
+        $wearDisco = if ($smart -and $null -ne $smart.Wear -and $smart.Wear -ge 0 -and $smart.Wear -le 100) { "$($smart.Wear)%" } else { "N/D" }
+        $horasUso  = if ($smart -and $null -ne $smart.PowerOnHours) { $smart.PowerOnHours } else { "N/D" }
+
+        # ReadErrorsUncorrected / WriteErrorsUncorrected son [uint64] en WMI, NO [int]
+        [uint64]$errLectura = 0
+        if ($smart -and $null -ne $smart.ReadErrorsUncorrected) {
+            $errLectura = [uint64]$smart.ReadErrorsUncorrected
+        } elseif ($smart -and $null -ne $smart.ReadErrorsTotal) {
+            $errLectura = [uint64]$smart.ReadErrorsTotal
+        }
+
+        [uint64]$errEscritura = 0
+        if ($smart -and $null -ne $smart.WriteErrorsUncorrected) {
+            $errEscritura = [uint64]$smart.WriteErrorsUncorrected
+        } elseif ($smart -and $null -ne $smart.WriteErrorsTotal) {
+            $errEscritura = [uint64]$smart.WriteErrorsTotal
+        }
 
         $alertaSmart = (
             ($d.HealthStatus -ne 'Healthy') -or
-            ($errLectura -is [int] -and $errLectura -gt 0) -or
-            ($errEscritura -is [int] -and $errEscritura -gt 0) -or
+            ($errLectura -gt 0) -or
+            ($errEscritura -gt 0) -or
             ($smart -and $null -ne $smart.Wear -and $smart.Wear -ge 80) -or
-            ($smart -and $null -ne $smart.Temperature -and $smart.Temperature -ge 65)
+            ($smart -and $null -ne $smart.Temperature -and $smart.Temperature -ge 65 -and $smart.Temperature -lt 150)
         )
 
         [PSCustomObject]@{
@@ -45,7 +57,7 @@ function Get-HardwareStatus {
             ErroresEscritura  = $errEscritura
             AlertaSMART       = $alertaSmart
         }
-    }
+    })
 
     $disks | Select-Object FriendlyName, MediaType, SizeGB, HealthStatus, TempSMART, DesgasteSSD, HorasUso, ErroresLectura, AlertaSMART | Format-Table -AutoSize | Out-Host
 
@@ -81,12 +93,14 @@ function Get-HardwareStatus {
     try {
         $thermalZones = Get-CimInstance -Namespace 'root\wmi' -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop
         if ($thermalZones) {
-            # Convertir de decimas de Kelvin a Celsius: (valor / 10) - 273.15
-            $temps = @($thermalZones | ForEach-Object { [math]::Round(($_.CurrentTemperature / 10) - 273.15, 1) })
-            $tempCPU = ($temps | Measure-Object -Maximum).Maximum
-            Write-Host "Temperatura CPU (zona termica max): $tempCPU C"
-            if ($tempCPU -ge 90) { Write-Host "ATENCION: temperatura critica." -ForegroundColor Red }
-            elseif ($tempCPU -ge 75) { Write-Host "Temperatura elevada, revisar refrigeracion." -ForegroundColor Yellow }
+            # Convertir de decimas de Kelvin a Celsius y descartar lecturas dummy (0 K = -273.15 C)
+            $temps = @($thermalZones | ForEach-Object { [math]::Round(($_.CurrentTemperature / 10) - 273.15, 1) } | Where-Object { $_ -gt -50 -and $_ -lt 150 })
+            if ($temps.Count -gt 0) {
+                $tempCPU = ($temps | Measure-Object -Maximum).Maximum
+                Write-Host "Temperatura CPU (zona termica max): $tempCPU C"
+                if ($tempCPU -ge 90) { Write-Host "ATENCION: temperatura critica." -ForegroundColor Red }
+                elseif ($tempCPU -ge 75) { Write-Host "Temperatura elevada, revisar refrigeracion." -ForegroundColor Yellow }
+            }
         }
     } catch {
         Write-Host "Temperatura CPU no disponible via WMI en este equipo (limitacion del driver/fabricante)." -ForegroundColor DarkGray
@@ -102,7 +116,7 @@ function Get-HardwareStatus {
             $designCap = ((Get-CimInstance -Namespace ROOT\WMI -ClassName BatteryStaticData -ErrorAction Stop) | Measure-Object -Property DesignedCapacity -Sum).Sum
             $fullCap   = ((Get-CimInstance -Namespace ROOT\WMI -ClassName BatteryFullChargedCapacity -ErrorAction Stop) | Measure-Object -Property FullChargedCapacity -Sum).Sum
             if ($designCap -gt 0 -and $fullCap -gt 0) {
-                $wearPct = [math]::Round((1 - ($fullCap / $designCap)) * 100, 1)
+                $wearPct = [math]::Max(0, [math]::Round((1 - ($fullCap / $designCap)) * 100, 1))
                 $batteryStatus = "Desgaste: $wearPct%"
                 Write-Host "Desgaste de bateria: $wearPct%"
             } else {
@@ -113,9 +127,17 @@ function Get-HardwareStatus {
             Write-Host "No se pudo calcular el desgaste de bateria en este equipo."
         }
 
-        $batteryReportPath = "$env:TEMP\batteryreport.html"
-        powercfg /batteryreport /output $batteryReportPath | Out-Null
-        Write-Host "Reporte de bateria: $batteryReportPath"
+        try {
+            $candidateReport = Join-Path $env:TEMP "batteryreport.html"
+            $pBat = Start-Process -FilePath "powercfg.exe" -ArgumentList "/batteryreport /output `"$candidateReport`"" -WindowStyle Hidden -PassThru -ErrorAction Stop
+            if ($pBat.WaitForExit(15000) -and $pBat.ExitCode -eq 0 -and (Test-Path -LiteralPath $candidateReport)) {
+                $batteryReportPath = $candidateReport
+                Write-Host "Reporte de bateria: $batteryReportPath"
+            } elseif (-not $pBat.HasExited) {
+                try { Stop-Process -Id $pBat.Id -Force -ErrorAction SilentlyContinue } catch {}
+                Write-Host "powercfg /batteryreport excedio 15s (driver ACPI lento); se omite para evitar cuelgue." -ForegroundColor Yellow
+            }
+        } catch {}
     } else {
         Write-Host "No se detecto bateria (equipo de escritorio)"
     }

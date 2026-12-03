@@ -115,8 +115,7 @@
         "link": "https://winutil.christitus.com/code-reference/tweaks/essential-tweaks/deletetempfiles"
       },
       "InvokeScript": [
-        "Remove-Item -Path \"$Env:Temp\\*\" -Recurse -Force -ErrorAction SilentlyContinue",
-        "Remove-Item -Path \"$Env:SystemRoot\\Temp\\*\" -Recurse -Force -ErrorAction SilentlyContinue"
+        "foreach ($tp in @($Env:Temp, \"$Env:SystemRoot\\Temp\")) { if ($tp -and (Test-Path -LiteralPath $tp)) { Get-ChildItem -LiteralPath $tp -Force -ErrorAction SilentlyContinue | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue } }"
       ]
     },
     "WPFTweaksEdgeDebloat": {
@@ -606,11 +605,12 @@
         "link": "https://winutil.christitus.com/code-reference/tweaks/essential-tweaks/services"
       },
       "InvokeScript": [
-        "$Memory = (Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum / 1KB",
-        "Set-ItemProperty -Path \"HKLM:\\SYSTEM\\CurrentControlSet\\Control\" -Name SvcHostSplitThresholdInKB -Value $Memory"
+        "$MemKB = [uint64]((Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum / 1KB)",
+        "$MemDword = [uint32][math]::Min([uint64][uint32]::MaxValue, $MemKB)",
+        "Set-ItemProperty -Path \"HKLM:\\SYSTEM\\CurrentControlSet\\Control\" -Name SvcHostSplitThresholdInKB -Value $MemDword -Type DWord"
       ],
       "UndoScript": [
-        "Set-ItemProperty -Path \"HKLM:\\SYSTEM\\CurrentControlSet\\Control\" -Name SvcHostSplitThresholdInKB -Value 380000"
+        "Set-ItemProperty -Path \"HKLM:\\SYSTEM\\CurrentControlSet\\Control\" -Name SvcHostSplitThresholdInKB -Value 380000 -Type DWord"
       ]
     }
   },
@@ -629,7 +629,7 @@
         "icacls \"$Env:LocalAppData\\Packages\\Microsoft.WindowsStore_8wekyb3d8bbwe\\LocalState\\store.db\" /deny *S-1-1-0:F"
       ],
       "UndoScript": [
-        "icacls \"$Env:LocalAppData\\Packages\\Microsoft.WindowsStore_8wekyb3d8bbwe\\LocalState\\store.db\" /grant *S-1-1-0:F"
+        "icacls \"$Env:LocalAppData\\Packages\\Microsoft.WindowsStore_8wekyb3d8bbwe\\LocalState\\store.db\" /remove:d *S-1-1-0"
       ]
     },
     "WPFTweaksDiskCleanup": {

@@ -12,16 +12,21 @@
 param(
     [Alias("Preset")]
     [string]$PresetName = "",
+    [ValidateRange(1, 3600)]
     [int]$BenchmarkSeconds = 60,
     [switch]$Gui
 )
 
-$ScriptVersion = "0.8.0"
+$ScriptVersion = "0.8.1"
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
-# Carga de todos los modulos recursivamente desde modules/
-Get-ChildItem "$root\modules\*.psm1" -Recurse | ForEach-Object {
+# Carga prioritaria del modulo Core de seguridad y almacenamiento, seguido del resto de modulos
+$coreModule = Join-Path $root "modules\Core\Storage.psm1"
+if (Test-Path -LiteralPath $coreModule) {
+    Import-Module $coreModule -Force -WarningAction SilentlyContinue
+}
+Get-ChildItem "$root\modules\*.psm1" -Recurse | Where-Object { $_.FullName -ne $coreModule } | ForEach-Object {
     Import-Module $_.FullName -Force -WarningAction SilentlyContinue
 }
 $presets = Import-PowerShellDataFile "$root\config\presets.psd1"
@@ -89,7 +94,10 @@ function Invoke-AuditWorkflow {
                 $report.Programs       = Get-ProgramInventory
             }
             'Defender'     { $report.Defender     = Invoke-DefenderScan }
-            'Benchmark'    { $report.Benchmark    = Measure-SystemBaseline -DurationSeconds $DuracionBenchmark -IntervalSeconds 3 }
+            'Benchmark'    {
+                $durSegura = if ($DuracionBenchmark -ge 1) { $DuracionBenchmark } else { 60 }
+                $report.Benchmark = Measure-SystemBaseline -DurationSeconds $durSegura -IntervalSeconds 3
+            }
             default        { Write-Host "Paso desconocido: $paso" -ForegroundColor Red }
         }
     }

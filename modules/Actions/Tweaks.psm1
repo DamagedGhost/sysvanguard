@@ -2,28 +2,34 @@
     Tweaks.psm1
     Gestor de Perfiles y Tweaks Reversibles para SysVanguard.
     Soporta:
-      - Deteccion en tiempo real del estado de cada tweak y de los 3 niveles (Seguros, RiesgoMedio, RiesgoCritico).
-      - Snapshot pre-aplicacion en '%ProgramData%\SondeoPC\tweaks_state.json' (guarda el valor real previo del Registro y Servicios).
-      - Activacion y Desactivacion (Rollback exacto) por Nivel (Perfil completo) o por Tweak individual.
-      - Boton de emergencia para revertir TODOS los perfiles al estado original del equipo.
+      - Deteccion en tiempo real (<150ms via API nativa .NET Registry) de los 3 niveles (Seguros, RiesgoMedio, RiesgoCritico).
+      - Almacenamiento endurecido en '%ProgramData%\SondeoPC\tweaks_state.json' (protegido contra EoP via Storage.psm1).
+      - Prevencion y auto-saneamiento de snapshots contaminados (cuando el tweak ya venia activo desde WinUtil).
+      - Lista blanca estricta contra el catalogo en Undo-Tweak y ejecucion aislada sin Invoke-Expression.
 #>
+
+if (-not (Get-Command Get-SysVanguardDataDir -ErrorAction SilentlyContinue)) {
+    $coreStorage = Join-Path (Split-Path -Parent $PSScriptRoot) "Core\Storage.psm1"
+    if (Test-Path -LiteralPath $coreStorage) {
+        Import-Module $coreStorage -Force -WarningAction SilentlyContinue
+    }
+}
 
 function Get-TweakCatalog {
     param([string]$Path = "")
 
-    if ($Path -and (Test-Path $Path)) {
-        return (Get-Content $Path -Raw -Encoding UTF8 | ConvertFrom-Json)
+    if ($Path -and (Test-Path -LiteralPath $Path)) {
+        return (Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json)
     }
 
     $candidatos = @(
         (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "config\essential.json"),
-        (Join-Path (Get-Location) "config\essential.json"),
         (Join-Path $PSScriptRoot "..\..\config\essential.json")
     )
 
     foreach ($cand in $candidatos) {
-        if ($cand -and (Test-Path $cand)) {
-            return (Get-Content $cand -Raw -Encoding UTF8 | ConvertFrom-Json)
+        if ($cand -and (Test-Path -LiteralPath $cand)) {
+            return (Get-Content -LiteralPath $cand -Raw -Encoding UTF8 | ConvertFrom-Json)
         }
     }
 
@@ -32,11 +38,19 @@ function Get-TweakCatalog {
 }
 
 function Get-TweakStateFilePath {
-    $dir = "$env:ProgramData\SondeoPC"
-    New-Item -Path $dir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
+    $dir = if (Get-Command Get-SysVanguardDataDir -ErrorAction SilentlyContinue) {
+        Get-SysVanguardDataDir
+    } else {
+        $d = Join-Path $env:ProgramData "SondeoPC"
+        New-Item -Path $d -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
+        $d
+    }
+
     $primary = Join-Path $dir "tweaks_state.json"
+    $isAdmin = if (Get-Command Test-SysVanguardAdmin -ErrorAction SilentlyContinue) { Test-SysVanguardAdmin } else { $true }
+
     try {
-        if (-not (Test-Path $primary)) {
+        if (-not (Test-Path -LiteralPath $primary)) {
             $init = [ordered]@{
                 UltimaActualizacion = (Get-Date).ToString('s')
                 Equipo              = $env:COMPUTERNAME
@@ -46,6 +60,10 @@ function Get-TweakStateFilePath {
         }
         return $primary
     } catch {
+        # SEGURIDAD: Nunca caer a %TEMP% si corremos como Administrador (evita lectura/escritura en carpeta insegura de usuario)
+        if ($isAdmin) {
+            return $primary
+        }
         $fallbackDir = Join-Path $env:TEMP "SondeoPC"
         New-Item -Path $fallbackDir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
         return (Join-Path $fallbackDir "tweaks_state.json")
@@ -54,9 +72,9 @@ function Get-TweakStateFilePath {
 
 function Get-TweakSavedState {
     $path = Get-TweakStateFilePath
-    if (Test-Path $path) {
+    if (Test-Path -LiteralPath $path) {
         try {
-            $raw = Get-Content $path -Raw -Encoding UTF8 | ConvertFrom-Json
+            $raw = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
             if ($raw -and $raw.PSObject.Properties['Tweaks']) {
                 return $raw
             }
@@ -110,12 +128,28 @@ function Get-RegistryValueFast {
     return $null
 }
 
+function Invoke-IsolatedCatalogScript {
+    param(
+        [string[]]$Lines,
+        [string]$ContextId
+    )
+    if (-not $Lines -or $Lines.Count -eq 0) { return }
+    $scriptText = ($Lines -join "`n")
+    try {
+        # Ejecutar en un child scope aislado (& scriptblock) en lugar de Invoke-Expression
+        # para evitar colisionar ni sobrescribir variables internas del modulo Tweaks.psm1
+        $sb = [scriptblock]::Create($scriptText)
+        & $sb
+    } catch {
+        Write-Host "     [WARN] Aviso ejecutando script de $ContextId : $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+}
+
 function Test-SingleTweakActive {
     param(
         [string]$TweakId,
         $TweakObj,
-        $SavedState = $null,
-        [hashtable]$RegCache = $null
+        $SavedState = $null
     )
     if ($null -eq $SavedState) { $SavedState = Get-TweakSavedState }
     $savedEntry = if ($SavedState.Tweaks.PSObject.Properties[$TweakId]) { $SavedState.Tweaks.$TweakId } else { $null }
@@ -133,7 +167,6 @@ function Test-SingleTweakActive {
             }
         }
 
-        # Caso especial WPFTweaksWidget: si aun no tiene la GPO pero el paquete WebExperience fue desinstalado en WinUtil, detectarlo via .NET Registry (<1ms)
         if ($TweakId -eq 'WPFTweaksWidget' -and $coinciden -eq 0) {
             try {
                 $appxSub = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Applications', $false)
@@ -202,7 +235,7 @@ function Test-SingleTweakActive {
         }
     }
 
-    # 3. Para scripts de desinstalacion/ACL/limpieza, consultar estado registrado en tweaks_state.json
+    # 3. Para limpiezas puntuales, consultar estado registrado en tweaks_state.json
     $activoGuardado = ($null -ne $savedEntry -and $savedEntry.Activo -eq $true)
     $esLimpieza = ($TweakId -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup'))
     $texto = if ($activoGuardado) {
@@ -235,7 +268,6 @@ function Get-AllTweaksStatus {
     $nivelesResult = @()
     $todosLosTweaks = @()
     $globalIdx = 1
-    $regCache = @{}
 
     foreach ($nm in $nivelesMeta) {
         $secName = $nm.Key
@@ -246,7 +278,7 @@ function Get-AllTweaksStatus {
         foreach ($prop in $secObj.PSObject.Properties) {
             $tId = $prop.Name
             $tVal = $prop.Value
-            $st = Test-SingleTweakActive -TweakId $tId -TweakObj $tVal -SavedState $saved -RegCache $regCache
+            $st = Test-SingleTweakActive -TweakId $tId -TweakObj $tVal -SavedState $saved
 
             $itemInfo = [PSCustomObject]@{
                 Indice          = $globalIdx
@@ -303,7 +335,6 @@ function Invoke-Tweak {
     $cat = Get-TweakCatalog
     if (-not $cat) { return $null }
 
-    # Buscar el tweak en el catalogo
     $tweakObj = $null
     foreach ($sec in @('Seguros', 'RiesgoMedio', 'RiesgoCritico')) {
         if ($cat.$sec.PSObject.Properties[$TweakId]) {
@@ -322,46 +353,67 @@ function Invoke-Tweak {
 
     Write-Host "  -> Aplicando: $($tweakObj.nombre) [$TweakId]..." -ForegroundColor Cyan
 
-    # 1. Capturar Snapshot de Registro previo (solo si no teniamos ya un snapshot activo para no pisar el valor original real)
+    # 1. Capturar Snapshot de Registro previo (evitando contaminar el backup si el tweak YA estaba aplicado desde antes)
     $regSnapshots = @()
-    if ($existingSaved -and $existingSaved.Activo -and $existingSaved.PSObject.Properties['RegSnapshot'] -and $existingSaved.RegSnapshot) {
+    if ($existingSaved -and $existingSaved.Activo -and $existingSaved.PSObject.Properties['RegSnapshot'] -and $existingSaved.RegSnapshot -and @($existingSaved.RegSnapshot).Count -gt 0) {
         $regSnapshots = @($existingSaved.RegSnapshot)
     } elseif ($tweakObj.PSObject.Properties['registry'] -and $tweakObj.registry) {
         foreach ($r in $tweakObj.registry) {
             $keyExisted = Test-Path -LiteralPath $r.Path -ErrorAction SilentlyContinue
             $propExisted = $false
             $prevVal = $null
+            $wasAlreadyApplied = $false
+
             if ($keyExisted) {
-                try {
-                    $itemProp = Get-ItemProperty -LiteralPath $r.Path -Name $r.Name -ErrorAction SilentlyContinue
-                    if ($null -ne $itemProp -and $itemProp.PSObject.Properties[$r.Name]) {
-                        $propExisted = $true
-                        $prevVal = $itemProp.($r.Name)
+                $curVal = Get-RegistryValueFast -PsPath $r.Path -Name $r.Name
+                if ($null -ne $curVal) {
+                    $propExisted = $true
+                    if ([string]$curVal -eq [string]$r.Value -and [string]$r.OriginalValue -ne [string]$r.Value) {
+                        # El registro ya tenia el valor del tweak (ej. aplicado antes con WinUtil); no guardar el valor del tweak como 'original'
+                        $wasAlreadyApplied = $true
+                        $prevVal = $null
+                    } else {
+                        $prevVal = $curVal
                     }
-                } catch {}
+                }
             }
             $regSnapshots += [ordered]@{
-                Path        = $r.Path
-                Name        = $r.Name
-                Type        = $r.Type
-                KeyExisted  = [bool]$keyExisted
-                PropExisted = [bool]$propExisted
-                PreviousVal = $prevVal
-                FallbackVal = $r.OriginalValue
+                Path              = $r.Path
+                Name              = $r.Name
+                Type              = $r.Type
+                KeyExisted        = [bool]$keyExisted
+                PropExisted       = [bool]$propExisted
+                WasAlreadyApplied = [bool]$wasAlreadyApplied
+                PreviousVal       = $prevVal
+                FallbackVal       = $r.OriginalValue
             }
+        }
+    } elseif ($TweakId -eq 'WPFTweaksServices') {
+        $curThreshold = Get-RegistryValueFast -PsPath 'HKLM:\SYSTEM\CurrentControlSet\Control' -Name 'SvcHostSplitThresholdInKB'
+        $yaModificado = ($null -ne $curThreshold -and [int64]$curThreshold -ne 380000)
+        $regSnapshots += [ordered]@{
+            Path              = 'HKLM:\SYSTEM\CurrentControlSet\Control'
+            Name              = 'SvcHostSplitThresholdInKB'
+            Type              = 'DWord'
+            KeyExisted        = $true
+            PropExisted       = ($null -ne $curThreshold)
+            WasAlreadyApplied = $yaModificado
+            PreviousVal       = if ($yaModificado) { 380000 } else { $curThreshold }
+            FallbackVal       = '380000'
         }
     }
 
     # Snapshot de servicios si el InvokeScript modifica servicios con Set-Service
     $svcSnapshots = @()
-    if ($existingSaved -and $existingSaved.Activo -and $existingSaved.PSObject.Properties['SvcSnapshot'] -and $existingSaved.SvcSnapshot) {
+    if ($existingSaved -and $existingSaved.Activo -and $existingSaved.PSObject.Properties['SvcSnapshot'] -and $existingSaved.SvcSnapshot -and @($existingSaved.SvcSnapshot).Count -gt 0) {
         $svcSnapshots = @($existingSaved.SvcSnapshot)
     } elseif ($tweakObj.PSObject.Properties['InvokeScript'] -and $tweakObj.InvokeScript) {
         foreach ($line in $tweakObj.InvokeScript) {
-            if ($line -match 'Set-Service\s+-Name\s+([^\s]+)') {
+            if ($line -match 'Set-Service\s+-Name\s+([^\s]+)\s+-StartupType\s+([^\s]+)') {
                 $svcName = $matches[1].Trim('"', "'")
+                $targetStartType = $matches[2].Trim('"', "'")
                 $svcObj = Get-Service -Name $svcName -ErrorAction SilentlyContinue
-                if ($svcObj) {
+                if ($svcObj -and ([string]$svcObj.StartType -ne $targetStartType)) {
                     $svcSnapshots += [ordered]@{
                         Name              = $svcName
                         OriginalStartType = [string]$svcObj.StartType
@@ -387,14 +439,9 @@ function Invoke-Tweak {
         }
     }
 
-    # 3. Ejecutar InvokeScript linea por linea de forma controlada
+    # 3. Ejecutar InvokeScript en scope aislado
     if ($tweakObj.PSObject.Properties['InvokeScript'] -and $tweakObj.InvokeScript) {
-        $scriptBlockText = ($tweakObj.InvokeScript -join "`n")
-        try {
-            Invoke-Expression $scriptBlockText -ErrorAction SilentlyContinue
-        } catch {
-            Write-Host "     [WARN] Aviso en script de $TweakId : $($_.Exception.Message)" -ForegroundColor Yellow
-        }
+        Invoke-IsolatedCatalogScript -Lines @($tweakObj.InvokeScript) -ContextId $TweakId
     }
 
     # 4. Guardar estado y snapshot en tweaks_state.json
@@ -429,11 +476,9 @@ function Undo-Tweak {
     if (-not $cat) { return $null }
 
     $tweakObj = $null
-    $nivelKey = ""
     foreach ($sec in @('Seguros', 'RiesgoMedio', 'RiesgoCritico')) {
         if ($cat.$sec.PSObject.Properties[$TweakId]) {
             $tweakObj = $cat.$sec.$TweakId
-            $nivelKey = $sec
             break
         }
     }
@@ -447,24 +492,61 @@ function Undo-Tweak {
 
     Write-Host "  <- Revirtiendo: $($tweakObj.nombre) [$TweakId]..." -ForegroundColor Yellow
 
-    # 1. Revertir claves de Registro usando el Snapshot real si existe, o el OriginalValue del catalogo
+    # Construir LISTA BLANCA estricta de claves de Registro permitidas para este Tweak desde config/essential.json
+    $allowedRegMap = @{}
+    if ($tweakObj.PSObject.Properties['registry'] -and $tweakObj.registry) {
+        foreach ($r in $tweakObj.registry) {
+            $k = ("$($r.Path)|$($r.Name)").ToLowerInvariant()
+            $allowedRegMap[$k] = $r
+        }
+    }
+    if ($TweakId -eq 'WPFTweaksServices') {
+        $allowedRegMap['hklm:\system\currentcontrolset\control|svchostsplitthresholdinkb'] = [PSCustomObject]@{
+            Path          = 'HKLM:\SYSTEM\CurrentControlSet\Control'
+            Name          = 'SvcHostSplitThresholdInKB'
+            Value         = ''
+            Type          = 'DWord'
+            OriginalValue = '380000'
+        }
+    }
+
+    # 1. Revertir claves de Registro validando contra Lista Blanca y saneando snapshots contaminados
     if ($savedEntry -and $savedEntry.PSObject.Properties['RegSnapshot'] -and $savedEntry.RegSnapshot -and @($savedEntry.RegSnapshot).Count -gt 0) {
         foreach ($snap in $savedEntry.RegSnapshot) {
+            $lookupKey = ("$($snap.Path)|$($snap.Name)").ToLowerInvariant()
+            if (-not $allowedRegMap.ContainsKey($lookupKey)) {
+                Write-Host "     [SEGURIDAD] Clave en snapshot fuera del catalogo omitida: $($snap.Path)\$($snap.Name)" -ForegroundColor Red
+                continue
+            }
+            $catReg = $allowedRegMap[$lookupKey]
+
+            # Detectar si el snapshot guardo accidentalmente el propio valor del tweak (cuando venia activo desde WinUtil)
+            $wasAlready = ($snap.PSObject.Properties['WasAlreadyApplied'] -and $snap.WasAlreadyApplied -eq $true)
+            $contaminated = $wasAlready -or (
+                $snap.PropExisted -and
+                $null -ne $catReg.Value -and $catReg.Value -ne '' -and
+                ([string]$snap.PreviousVal -eq [string]$catReg.Value) -and
+                ([string]$catReg.OriginalValue -ne [string]$catReg.Value)
+            )
+
             try {
-                if (-not $snap.PropExisted -or $snap.FallbackVal -eq '<RemoveEntry>') {
-                    if (Test-Path -LiteralPath $snap.Path -ErrorAction SilentlyContinue) {
-                        Remove-ItemProperty -LiteralPath $snap.Path -Name $snap.Name -Force -ErrorAction SilentlyContinue
+                if ($catReg.OriginalValue -eq '<RemoveEntry>' -or $snap.FallbackVal -eq '<RemoveEntry>' -or (-not $snap.PropExisted -and -not $contaminated)) {
+                    if (Test-Path -LiteralPath $catReg.Path -ErrorAction SilentlyContinue) {
+                        Remove-ItemProperty -LiteralPath $catReg.Path -Name $catReg.Name -Force -ErrorAction SilentlyContinue
                     }
                 } else {
-                    if (-not (Test-Path -LiteralPath $snap.Path -ErrorAction SilentlyContinue)) {
-                        New-Item -Path $snap.Path -Force -ErrorAction SilentlyContinue | Out-Null
+                    $rawRestore = if ($contaminated -or $null -eq $snap.PreviousVal) { $catReg.OriginalValue } else { $snap.PreviousVal }
+                    if ($null -ne $rawRestore -and $rawRestore -ne '<RemoveEntry>') {
+                        if (-not (Test-Path -LiteralPath $catReg.Path -ErrorAction SilentlyContinue)) {
+                            New-Item -Path $catReg.Path -Force -ErrorAction SilentlyContinue | Out-Null
+                        }
+                        $regType = ConvertTo-RegistryType -TypeName $catReg.Type
+                        $valRestore = if ($regType -eq 'DWord' -or $regType -eq 'QWord') { [int64]$rawRestore } else { $rawRestore }
+                        Set-ItemProperty -LiteralPath $catReg.Path -Name $catReg.Name -Value $valRestore -Type $regType -Force -ErrorAction SilentlyContinue
                     }
-                    $regType = ConvertTo-RegistryType -TypeName $snap.Type
-                    $valRestore = if ($regType -eq 'DWord' -or $regType -eq 'QWord') { [int64]$snap.PreviousVal } else { $snap.PreviousVal }
-                    Set-ItemProperty -LiteralPath $snap.Path -Name $snap.Name -Value $valRestore -Type $regType -Force -ErrorAction SilentlyContinue
                 }
             } catch {
-                Write-Host "     [WARN] Error al restaurar clave $($snap.Path)\$($snap.Name): $($_.Exception.Message)" -ForegroundColor Yellow
+                Write-Host "     [WARN] Error al restaurar clave $($catReg.Path)\$($catReg.Name): $($_.Exception.Message)" -ForegroundColor Yellow
             }
         }
     } elseif ($tweakObj.PSObject.Properties['registry'] -and $tweakObj.registry) {
@@ -486,28 +568,36 @@ function Undo-Tweak {
         }
     }
 
-    # 2. Restaurar servicios desde el Snapshot si existen
-    if ($savedEntry -and $savedEntry.PSObject.Properties['SvcSnapshot'] -and $savedEntry.SvcSnapshot) {
-        foreach ($sSnap in $savedEntry.SvcSnapshot) {
-            try {
-                if ($sSnap.Name -and $sSnap.OriginalStartType) {
-                    Set-Service -Name $sSnap.Name -StartupType $sSnap.OriginalStartType -ErrorAction SilentlyContinue
-                }
-            } catch {}
-        }
-    }
-
-    # 3. Ejecutar UndoScript del catalogo si existe
+    # 2. Ejecutar UndoScript del catalogo primero (valores por defecto seguros) y luego aplicar SvcSnapshot validado contra lista blanca
     if ($tweakObj.PSObject.Properties['UndoScript'] -and $tweakObj.UndoScript) {
-        $undoText = ($tweakObj.UndoScript -join "`n")
-        try {
-            Invoke-Expression $undoText -ErrorAction SilentlyContinue
-        } catch {
-            Write-Host "     [WARN] Aviso en UndoScript de $TweakId : $($_.Exception.Message)" -ForegroundColor Yellow
+        Invoke-IsolatedCatalogScript -Lines @($tweakObj.UndoScript) -ContextId "$TweakId (Undo)"
+    }
+
+    if ($savedEntry -and $savedEntry.PSObject.Properties['SvcSnapshot'] -and $savedEntry.SvcSnapshot) {
+        $allowedServices = @()
+        foreach ($scriptArr in @($tweakObj.InvokeScript, $tweakObj.UndoScript)) {
+            if ($scriptArr) {
+                foreach ($ln in $scriptArr) {
+                    if ($ln -match 'Set-Service\s+-Name\s+([^\s]+)') {
+                        $allowedServices += $matches[1].Trim('"', "'").ToLowerInvariant()
+                    }
+                }
+            }
+        }
+        foreach ($sSnap in $savedEntry.SvcSnapshot) {
+            if (-not $sSnap.Name -or ($sSnap.Name.ToLowerInvariant() -notin $allowedServices)) {
+                Write-Host "     [SEGURIDAD] Servicio en snapshot fuera del catalogo omitido: $($sSnap.Name)" -ForegroundColor Red
+                continue
+            }
+            if ($sSnap.OriginalStartType -in @('Automatic', 'Manual', 'Disabled')) {
+                try {
+                    Set-Service -Name $sSnap.Name -StartupType $sSnap.OriginalStartType -ErrorAction SilentlyContinue
+                } catch {}
+            }
         }
     }
 
-    # 4. Actualizar estado en tweaks_state.json
+    # 3. Actualizar estado en tweaks_state.json
     if ($savedEntry) {
         $savedEntry.Activo = $false
         $savedEntry.Fecha  = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
@@ -537,19 +627,18 @@ function Enable-TweakProfile {
     if ($NivelKey -eq 'RiesgoCritico') {
         Write-Host "`n  [!] ADVERTENCIA DE RIESGO CRITICO:" -ForegroundColor Red
         Write-Host "      Este nivel incluye bloqueo de apps en 2do plano (afecta alarmas/WhatsApp)," -ForegroundColor Yellow
-        Write-Host "      remocion de Copilot/OfficeHub y limpieza DISM /ResetBase." -ForegroundColor Yellow
+        Write-Host "      permisos ACL en Microsoft Store y limpieza DISM /ResetBase (tarda 15-45 min)." -ForegroundColor Yellow
     } elseif ($NivelKey -eq 'RiesgoMedio') {
         Write-Host "`n  [!] AVISO DE RIESGO MEDIO:" -ForegroundColor Yellow
-        Write-Host "      Desactiva servicios de telemetria (DiagTrack), remueve Widgets y ajusta SvcHost." -ForegroundColor DarkGray
+        Write-Host "      Desactiva servicios de telemetria (DiagTrack), oculta Widgets y ajusta SvcHost." -ForegroundColor DarkGray
     }
 
-    $conf = Read-Host "`nConfirmas la ACTIVACION de los $($nivelObj.Total) ajustes de '$NivelKey'? (escribe 's' para confirmar)"
+    $conf = Read-Host "`nConfirmas la ACTIVACION de los ajustes pendientes de '$NivelKey'? (escribe 's' para confirmar)"
     if ($conf -ne 's') {
         Write-Host "Operacion cancelada por el usuario." -ForegroundColor Yellow
         return
     }
 
-    # Verificar / ofrecer Punto de Restauracion antes de aplicar el perfil
     if (Get-Command Test-RestorePointToday -ErrorAction SilentlyContinue) {
         if (-not (Test-RestorePointToday)) {
             $crearRp = Read-Host "Se recomienda crear un Punto de Restauracion antes de aplicar el perfil. Crear ahora? (s/n, por defecto s)"
@@ -566,6 +655,14 @@ function Enable-TweakProfile {
         if ($item.Completo -and $item.Id -notin @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup')) {
             Write-Host "  [=] Ya estaba activo (omitido): $($item.Nombre)" -ForegroundColor DarkGray
             continue
+        }
+        # No ejecutar DISM /ResetBase en lote sin confirmacion especifica porque tarda 20-45 min y es irreversible
+        if ($item.Id -eq 'WPFTweaksDiskCleanup') {
+            $confDism = Read-Host "  [!] '$($item.Nombre)' ejecuta DISM /ResetBase (tarda 15-45 min y es irreversible). Ejecutar tambien? (s/n, por defecto n)"
+            if ($confDism -ne 's') {
+                Write-Host "  [=] Omitido DISM /ResetBase por seguridad." -ForegroundColor Yellow
+                continue
+            }
         }
         Invoke-Tweak -TweakId $item.Id -NivelKey $NivelKey | Out-Null
     }
@@ -595,6 +692,7 @@ function Disable-TweakProfile {
 
     Write-Host ""
     foreach ($item in $nivelObj.Items) {
+        if ($item.Id -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup')) { continue }
         Undo-Tweak -TweakId $item.Id | Out-Null
     }
     Write-Host "`n[COMPLETADO] El perfil '$NivelKey' ha sido desactivado y restaurado." -ForegroundColor Green
@@ -616,6 +714,7 @@ function Restore-AllTweakProfiles {
     $statusAll = Get-AllTweaksStatus
     Write-Host ""
     foreach ($t in $statusAll.Tweaks) {
+        if ($t.Id -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup')) { continue }
         if ($t.Activo -or $t.TieneBackup) {
             Undo-Tweak -TweakId $t.Id | Out-Null
         }
@@ -730,8 +829,9 @@ function Show-TweaksMenu {
                 Write-Host "Estado actual detectado: [$($nivSel.EstadoPerfil)]" -ForegroundColor White
                 Write-Host ""
                 foreach ($it in $nivSel.Items) {
-                    $stIcon = if ($it.Activo) { "[ACTIVO]  " } else { "[INACTIVO]" }
-                    Write-Host "  $stIcon $($it.Nombre)" -ForegroundColor $(if ($it.Activo) { 'Green' } else { 'DarkGray' })
+                    $stIcon = if ($it.Completo) { "[ACTIVO]  " } elseif ($it.Parcial) { "[PARCIAL] " } else { "[INACTIVO]" }
+                    $stClr  = if ($it.Completo) { 'Green' } elseif ($it.Parcial) { 'Yellow' } else { 'DarkGray' }
+                    Write-Host "  $stIcon $($it.Nombre)" -ForegroundColor $stClr
                 }
                 Write-Host ""
                 Write-Host "Que accion deseas realizar sobre el perfil '$($nivSel.Key)'?" -ForegroundColor Cyan

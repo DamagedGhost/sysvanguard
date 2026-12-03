@@ -7,6 +7,7 @@
 param(
     [Alias("Preset")]
     [string]$PresetName = "",
+    [ValidateRange(1, 3600)]
     [int]$BenchmarkSeconds = 60,
     [switch]$Gui
 )

@@ -6,7 +6,9 @@
 
 function Measure-SystemBaseline {
     param(
+        [ValidateRange(1, 3600)]
         [int]$DurationSeconds = 60,
+        [ValidateRange(1, 60)]
         [int]$IntervalSeconds = 3
     )
 
@@ -25,13 +27,16 @@ function Measure-SystemBaseline {
     $samples = [System.Collections.Generic.List[PSCustomObject]]::new()
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $totalRamGB = 0
+    $thermalSupported = $true
 
     while ($sw.Elapsed.TotalSeconds -lt $DurationSeconds) {
         # 1. Uso de CPU instantaneo via contador formateado (rapido y no bloqueante)
         $cpu = 0
         try {
             $cpuInst = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction Stop
-            if ($cpuInst) { $cpu = [math]::Round($cpuInst.PercentProcessorTime, 0) }
+            if ($cpuInst -and $null -ne $cpuInst.PercentProcessorTime) {
+                $cpu = [math]::Min(100, [math]::Max(0, [int][math]::Round($cpuInst.PercentProcessorTime, 0)))
+            }
         } catch { $cpu = 0 }
 
         # 2. Uso de Memoria RAM
@@ -50,19 +55,27 @@ function Measure-SystemBaseline {
             }
         } catch {}
 
-        # 3. Temperatura de CPU (si el driver WMI la expone; silenciosa si no)
+        # 3. Temperatura de CPU (si falla en la 1ra iteracion por soporte WMI, no bombardear WMI en las siguientes)
         $temp = $null
-        try {
-            $tz = Get-CimInstance -Namespace 'root\wmi' -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop
-            if ($tz) {
-                $temps = @($tz | ForEach-Object { [math]::Round(($_.CurrentTemperature / 10) - 273.15, 1) })
-                $temp = ($temps | Measure-Object -Maximum).Maximum
+        if ($thermalSupported) {
+            try {
+                $tz = Get-CimInstance -Namespace 'root\wmi' -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop
+                if ($tz) {
+                    $temps = @($tz | ForEach-Object { [math]::Round(($_.CurrentTemperature / 10) - 273.15, 1) } | Where-Object { $_ -gt -50 -and $_ -lt 150 })
+                    if ($temps.Count -gt 0) {
+                        $temp = ($temps | Measure-Object -Maximum).Maximum
+                    }
+                } else {
+                    $thermalSupported = $false
+                }
+            } catch {
+                $thermalSupported = $false
             }
-        } catch {}
+        }
 
         # 4. Total de procesos activos
         $procCount = 0
-        try { $procCount = (Get-Process -ErrorAction SilentlyContinue).Count } catch {}
+        try { $procCount = @(Get-Process -ErrorAction SilentlyContinue).Count } catch {}
 
         # Guardar muestra
         $samples.Add([PSCustomObject]@{
@@ -78,7 +91,10 @@ function Measure-SystemBaseline {
         $tempDisplay = if ($null -ne $temp) { " | Temp: $temp C" } else { "" }
         Write-Host ("`r[Muestreo Reposo] Restante: {0,3}s | CPU: {1,2}% | RAM: {2:N1} GB ({3:N0}%){4} | Procesos: {5}" -f $remaining, $cpu, $usedRamGB, $pctRam, $tempDisplay, $procCount) -NoNewline
 
-        Start-Sleep -Seconds $IntervalSeconds
+        $sleepMs = [int][math]::Min($IntervalSeconds * 1000, [math]::Max(200, ($DurationSeconds - $sw.Elapsed.TotalSeconds) * 1000))
+        if ($sleepMs -gt 0 -and $sw.Elapsed.TotalSeconds -lt $DurationSeconds) {
+            Start-Sleep -Milliseconds $sleepMs
+        }
     }
 
     Write-Host "`n"
@@ -105,13 +121,16 @@ function Measure-SystemBaseline {
     $currentProcs = Get-Process -ErrorAction SilentlyContinue
     $deltas = foreach ($p in $currentProcs) {
         if ($null -ne $p.CPU -and $startProcs.ContainsKey($p.Id) -and ($null -ne $startProcs[$p.Id].Cpu)) {
-            $delta = [math]::Round($p.CPU - $startProcs[$p.Id].Cpu, 2)
-            if ($delta -gt 0) {
-                [PSCustomObject]@{
-                    Proceso        = $p.ProcessName
-                    CpuSegundos    = $delta
-                    Pid            = $p.Id
-                    MemoriaMB      = [math]::Round($p.WorkingSet64 / 1MB, 1)
+            # Verificar tambien que ProcessName coincida por si Windows reciclo el mismo PID
+            if ($p.ProcessName -eq $startProcs[$p.Id].Name) {
+                $delta = [math]::Round($p.CPU - $startProcs[$p.Id].Cpu, 2)
+                if ($delta -gt 0) {
+                    [PSCustomObject]@{
+                        Proceso     = $p.ProcessName
+                        CpuSegundos = $delta
+                        Pid         = $p.Id
+                        MemoriaMB   = [math]::Round($p.WorkingSet64 / 1MB, 1)
+                    }
                 }
             }
         }

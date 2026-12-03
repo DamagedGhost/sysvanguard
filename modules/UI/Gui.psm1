@@ -1,38 +1,50 @@
-<#
+﻿<#
     Gui.psm1
-    Prototipo de Interfaz Grafica Nativa (WPF / XAML) estilo WinUtil para SysVanguard.
-    Se invoca como feature opcional desde el menu principal (Show-SysVanguardGui).
-    Divide la interfaz en pestanas superiores (Sondeo/Benchmark, Tweaks por Nivel, Historial/Comparativa)
-    reutilizando el 100% de los modulos actuales.
+    Interfaz Grafica Nativa (WPF / XAML) estilo WinUtil para SysVanguard.
+    - Ejecucion asincrona real mediante Runspace en segundo plano + DispatcherTimer:
+      la ventana NUNCA se congela ("No responde") durante el Benchmark de 60s, Defender Scan
+      ni al crear Puntos de Restauracion o aplicar Tweaks.
+    - Proteccion contra doble clic, barra de progreso indeterminada y boton de Cancelacion limpia.
+    - Escapado seguro XML para XAML y relanzamiento STA con -File libre de inyeccion.
 #>
+
+if (-not (Get-Command ConvertTo-XmlSafe -ErrorAction SilentlyContinue)) {
+    $coreStorage = Join-Path (Split-Path -Parent $PSScriptRoot) "Core\Storage.psm1"
+    if (Test-Path -LiteralPath $coreStorage) {
+        Import-Module $coreStorage -Force -WarningAction SilentlyContinue
+    }
+}
 
 function Show-SysVanguardGui {
     param(
-        [string]$ScriptVersion = "0.8.0"
+        [string]$ScriptVersion = "0.8.1"
     )
 
-    # WPF requiere que el hilo sea STA (Single-Threaded Apartment).
-    # En Windows 10/11 PowerShell 5.1 inicia en STA por defecto; si no lo esta, relanzamos en STA.
+    $rootDir = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+
+    # WPF requiere hilo STA. Si se invoco desde un host MTA, relanzar de forma segura con -File (sin interpolacion -Command)
     if ([System.Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') {
         Write-Host "Iniciando ventana WPF en hilo STA..." -ForegroundColor Cyan
-        $rootDir = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-        powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -Command "& { Get-ChildItem '$rootDir\modules\*.psm1' -Recurse | Import-Module -Force; Show-SysVanguardGui -ScriptVersion '$ScriptVersion' }"
+        $entryScript = Join-Path $rootDir "sysvanguard.ps1"
+        & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $entryScript -Gui
         return
     }
 
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
+    $safeVerXml  = [System.Security.SecurityElement]::Escape([string]$ScriptVersion)
+    $safeHostXml = [System.Security.SecurityElement]::Escape([string]$env:COMPUTERNAME)
+
     [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="SysVanguard v$ScriptVersion - Suite Tecnica Windows (Prototipo GUI)"
-        Width="1120" Height="740" MinWidth="960" MinHeight="640"
+        Title="SysVanguard v$safeVerXml - Suite Tecnica Windows (GUI)"
+        Width="1140" Height="760" MinWidth="960" MinHeight="640"
         WindowStartupLocation="CenterScreen"
         Background="#141619" Foreground="#E6EDF3"
         FontFamily="Segoe UI">
 
     <Window.Resources>
-        <!-- Estilo de Botones de Navegacion Superior (Estilo WinUtil) -->
         <Style x:Key="NavTabButton" TargetType="Button">
             <Setter Property="Background" Value="#21262D"/>
             <Setter Property="Foreground" Value="#E6EDF3"/>
@@ -46,18 +58,22 @@ function Show-SysVanguardGui {
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="5" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
 
-        <!-- Estilo de Botones de Accion -->
         <Style x:Key="ActionButton" TargetType="Button">
             <Setter Property="Background" Value="#238636"/>
             <Setter Property="Foreground" Value="White"/>
@@ -71,32 +87,34 @@ function Show-SysVanguardGui {
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="4" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
 
-        <!-- Estilo de Botones Secundarios -->
         <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
             <Setter Property="Background" Value="#21262D"/>
             <Setter Property="BorderBrush" Value="#30363D"/>
             <Setter Property="Foreground" Value="#C9D1D9"/>
         </Style>
 
-        <!-- Estilo de Botones de Peligro / Revertir -->
         <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
             <Setter Property="Background" Value="#9E6A03"/>
             <Setter Property="BorderBrush" Value="#D29922"/>
             <Setter Property="Foreground" Value="White"/>
         </Style>
 
-        <!-- Estilo de CheckBox Oscuro -->
         <Style TargetType="CheckBox">
             <Setter Property="Foreground" Value="#E6EDF3"/>
             <Setter Property="FontSize" Value="12.5"/>
@@ -109,7 +127,7 @@ function Show-SysVanguardGui {
         <Grid.RowDefinitions>
             <RowDefinition Height="64"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="36"/>
+            <RowDefinition Height="42"/>
         </Grid.RowDefinitions>
 
         <!-- BARRA SUPERIOR ESTILO WINUTIL -->
@@ -121,24 +139,21 @@ function Show-SysVanguardGui {
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Logo y Titulo -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,28,0">
                     <TextBlock Text="SYSVANGUARD" FontSize="18" FontWeight="Bold" Foreground="#58A6FF" VerticalAlignment="Center"/>
                     <Border Background="#1F6FEB" CornerRadius="4" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="v$ScriptVersion GUI" FontSize="11" FontWeight="SemiBold" Foreground="White"/>
+                        <TextBlock Text="v$safeVerXml GUI" FontSize="11" FontWeight="SemiBold" Foreground="White"/>
                     </Border>
                 </StackPanel>
 
-                <!-- Botones de Pestanas -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="BtnTabSondeo" Content="1. Sondeo y Benchmark" Style="{StaticResource NavTabButton}" Background="#1F6FEB" BorderBrush="#388BFD"/>
                     <Button x:Name="BtnTabTweaks" Content="2. Tweaks y Perfiles (3 Niveles)" Style="{StaticResource NavTabButton}"/>
                     <Button x:Name="BtnTabComparativa" Content="3. Comparativa Antes / Ahora" Style="{StaticResource NavTabButton}"/>
                 </StackPanel>
 
-                <!-- Info del Equipo -->
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <TextBlock x:Name="TxtMachineInfo" Text="Equipo: $env:COMPUTERNAME" FontSize="12" Foreground="#8B949E" HorizontalAlignment="Right"/>
+                    <TextBlock x:Name="TxtMachineInfo" Text="Equipo: $safeHostXml" FontSize="12" Foreground="#8B949E" HorizontalAlignment="Right"/>
                     <TextBlock x:Name="TxtProfileSummary" Text="Detectando estado..." FontSize="11" Foreground="#58A6FF" HorizontalAlignment="Right"/>
                 </StackPanel>
             </Grid>
@@ -147,9 +162,7 @@ function Show-SysVanguardGui {
         <!-- CONTENEDOR CENTRAL DE VISTAS -->
         <Grid Grid.Row="1" Margin="16">
 
-            <!-- ========================================================= -->
-            <!-- VISTA 1: SONDEO, DIAGNOSTICO Y BENCHMARK PASIVO           -->
-            <!-- ========================================================= -->
+            <!-- VISTA 1: SONDEO, DIAGNOSTICO Y BENCHMARK PASIVO -->
             <Grid x:Name="ViewSondeo" Visibility="Visible">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="420"/>
@@ -157,7 +170,6 @@ function Show-SysVanguardGui {
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Columna Izquierda: Presets por Etapa y Modulos -->
                 <Border Grid.Column="0" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="16">
                     <StackPanel>
                         <TextBlock Text="ETAPAS DE TRABAJO (SELECCION RAPIDA)" FontSize="13" FontWeight="Bold" Foreground="#58A6FF" Margin="0,0,0,8"/>
@@ -198,14 +210,13 @@ function Show-SysVanguardGui {
                     </StackPanel>
                 </Border>
 
-                <!-- Columna Derecha: Consola de Salida y Resumen -->
                 <Border Grid.Column="2" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="16">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="REGISTRO DE ACTIVIDAD Y RESUMEN EN VIVO" FontSize="13" FontWeight="Bold" Foreground="#58A6FF" Margin="0,0,0,10"/>
+                        <TextBlock Grid.Row="0" Text="REGISTRO DE ACTIVIDAD EN SEGUNDO PLANO (SIN BLOQUEO DE UI)" FontSize="13" FontWeight="Bold" Foreground="#58A6FF" Margin="0,0,0,10"/>
                         <TextBox x:Name="TxtLogSondeo" Grid.Row="1" Background="#0D1117" Foreground="#7EE787" BorderBrush="#30363D"
                                  FontFamily="Consolas" FontSize="12" IsReadOnly="True" TextWrapping="Wrap"
                                  VerticalScrollBarVisibility="Auto" Padding="10"
@@ -214,9 +225,7 @@ function Show-SysVanguardGui {
                 </Border>
             </Grid>
 
-            <!-- ========================================================= -->
-            <!-- VISTA 2: TWEAKS Y PERFILES (ESTILO WINUTIL 2 COLUMNAS)    -->
-            <!-- ========================================================= -->
+            <!-- VISTA 2: TWEAKS Y PERFILES (ESTILO WINUTIL 2 COLUMNAS) -->
             <Grid x:Name="ViewTweaks" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -224,7 +233,6 @@ function Show-SysVanguardGui {
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- Barra superior de seleccion rapida de Perfiles -->
                 <Border Grid.Row="0" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,12">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -243,7 +251,6 @@ function Show-SysVanguardGui {
                     </Grid>
                 </Border>
 
-                <!-- Columnas de Tweaks estilo WinUtil -->
                 <Grid Grid.Row="1">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -251,7 +258,6 @@ function Show-SysVanguardGui {
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Columna 1: NIVEL 1 - SEGUROS -->
                     <Border Grid.Column="0" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="14">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -268,7 +274,6 @@ function Show-SysVanguardGui {
                         </Grid>
                     </Border>
 
-                    <!-- Columna 2: NIVEL 2 (MEDIO) Y NIVEL 3 (CRITICO) -->
                     <Grid Grid.Column="2">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*"/>
@@ -276,7 +281,6 @@ function Show-SysVanguardGui {
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <!-- Nivel 2: Riesgo Medio -->
                         <Border Grid.Row="0" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="14">
                             <Grid>
                                 <Grid.RowDefinitions>
@@ -285,7 +289,7 @@ function Show-SysVanguardGui {
                                 </Grid.RowDefinitions>
                                 <StackPanel Grid.Row="0" Margin="0,0,0,8">
                                     <TextBlock x:Name="HdrNivel2" Text="NIVEL 2: RIESGO MEDIO (AVANZADOS / TELEMETRIA)" FontSize="13.5" FontWeight="Bold" Foreground="#D29922"/>
-                                    <TextBlock Text="Pueden mostrar avisos de 'administrado por tu organizacion' o remover el panel de Widgets." FontSize="11" Foreground="#8B949E" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Pueden mostrar avisos de 'administrado por tu organizacion' u ocultar el panel de Widgets." FontSize="11" Foreground="#8B949E" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                                     <StackPanel x:Name="PanelTweaksMedio"/>
@@ -293,7 +297,6 @@ function Show-SysVanguardGui {
                             </Grid>
                         </Border>
 
-                        <!-- Nivel 3: Riesgo Critico -->
                         <Border Grid.Row="2" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="14">
                             <Grid>
                                 <Grid.RowDefinitions>
@@ -302,7 +305,7 @@ function Show-SysVanguardGui {
                                 </Grid.RowDefinitions>
                                 <StackPanel Grid.Row="0" Margin="0,0,0,8">
                                     <TextBlock x:Name="HdrNivel3" Text="NIVEL 3: RIESGO CRITICO (PRECAUCION)" FontSize="13.5" FontWeight="Bold" Foreground="#F85149"/>
-                                    <TextBlock Text="Pueden afectar notificaciones en segundo plano (WhatsApp/Alarmas), Microsoft Store o OfficeHub." FontSize="11" Foreground="#8B949E" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Pueden afectar notificaciones en segundo plano (WhatsApp/Alarmas), Microsoft Store o limpieza DISM." FontSize="11" Foreground="#8B949E" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                                     <StackPanel x:Name="PanelTweaksCritico"/>
@@ -312,27 +315,24 @@ function Show-SysVanguardGui {
                     </Grid>
                 </Grid>
 
-                <!-- Barra Inferior de Ejecucion y Reversion -->
                 <Border Grid.Row="2" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,12,0,0">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="TxtTweaksHint" Grid.Column="0" VerticalAlignment="Center" Foreground="#8B949E" FontSize="12"
+                        <TextBlock x:Name="TxtTweaksHint" Grid.Column="0" VerticalAlignment="Center" Foreground="#8B949E" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"
                                    Text="Pasa el cursor sobre cualquier ajuste para leer su descripcion tecnica y advertencias."/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <Button x:Name="BtnAplicarTweaks" Content="Aplicar Tweaks Marcados (Con Backup)" Style="{StaticResource ActionButton}"/>
-                            <Button x:Name="BtnRevertirTweaks" Content="Revertir Tweaks Marcados" Style="{StaticResource DangerButton}"/>
+                            <Button x:Name="BtnAplicarTweaks" Content="Aplicar Marcados (0)" Style="{StaticResource ActionButton}"/>
+                            <Button x:Name="BtnRevertirTweaks" Content="Revertir Marcados (0)" Style="{StaticResource DangerButton}"/>
                             <Button x:Name="BtnRevertirTodo" Content="EMERGENCIA: Revertir TODO a Original" Style="{StaticResource DangerButton}" Background="#B62324" BorderBrush="#F85149"/>
                         </StackPanel>
                     </Grid>
                 </Border>
             </Grid>
 
-            <!-- ========================================================= -->
-            <!-- VISTA 3: COMPARATIVA ANTES VS AHORA E HISTORIAL           -->
-            <!-- ========================================================= -->
+            <!-- VISTA 3: COMPARATIVA ANTES VS AHORA E HISTORIAL -->
             <Grid x:Name="ViewComparativa" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -375,11 +375,17 @@ function Show-SysVanguardGui {
 
         </Grid>
 
-        <!-- BARRA DE ESTADO INFERIOR -->
+        <!-- BARRA DE ESTADO INFERIOR CON PROGRESO Y CANCELACION ASINCRONA -->
         <Border Grid.Row="2" Background="#0D1117" BorderBrush="#30363D" BorderThickness="0,1,0,0" Padding="18,0">
             <Grid>
-                <TextBlock x:Name="TxtStatusBar" Text="Estado: Listo | Modo seguro con respaldo pre-aplicacion activo" VerticalAlignment="Center" FontSize="11.5" Foreground="#8B949E"/>
-                <TextBlock Text="Inspirado en la arquitectura modular de WinUtil - SysVanguard" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="11" Foreground="#484F58"/>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TxtStatusBar" Grid.Column="0" Text="Estado: Listo | Ejecucion asincrona segura con respaldo pre-aplicacion" VerticalAlignment="Center" FontSize="11.5" Foreground="#8B949E"/>
+                <ProgressBar x:Name="PrgBusy" Grid.Column="1" Width="160" Height="12" IsIndeterminate="True" Visibility="Collapsed" Margin="12,0" VerticalAlignment="Center"/>
+                <Button x:Name="BtnCancelarTarea" Grid.Column="2" Content="Detener Tarea" Style="{StaticResource DangerButton}" Visibility="Collapsed" Padding="10,3" FontSize="11" Background="#B62324"/>
             </Grid>
         </Border>
     </Grid>
@@ -389,7 +395,6 @@ function Show-SysVanguardGui {
     $reader = New-Object System.Xml.XmlNodeReader $xaml
     $window = [Windows.Markup.XamlReader]::Load($reader)
 
-    # Obtener referencias a controles XAML
     $BtnTabSondeo      = $window.FindName("BtnTabSondeo")
     $BtnTabTweaks      = $window.FindName("BtnTabTweaks")
     $BtnTabComparativa = $window.FindName("BtnTabComparativa")
@@ -400,8 +405,9 @@ function Show-SysVanguardGui {
 
     $TxtProfileSummary = $window.FindName("TxtProfileSummary")
     $TxtStatusBar      = $window.FindName("TxtStatusBar")
+    $PrgBusy           = $window.FindName("PrgBusy")
+    $BtnCancelarTarea  = $window.FindName("BtnCancelarTarea")
 
-    # Controles Vista 1 (Sondeo)
     $BtnPresetEntrada  = $window.FindName("BtnPresetEntrada")
     $BtnPresetSalida   = $window.FindName("BtnPresetSalida")
     $BtnPresetRapido   = $window.FindName("BtnPresetRapido")
@@ -418,7 +424,6 @@ function Show-SysVanguardGui {
     $BtnEjecutarSondeo = $window.FindName("BtnEjecutarSondeo")
     $TxtLogSondeo      = $window.FindName("TxtLogSondeo")
 
-    # Controles Vista 2 (Tweaks)
     $PanelTweaksSeguros = $window.FindName("PanelTweaksSeguros")
     $PanelTweaksMedio   = $window.FindName("PanelTweaksMedio")
     $PanelTweaksCritico = $window.FindName("PanelTweaksCritico")
@@ -435,13 +440,137 @@ function Show-SysVanguardGui {
     $BtnRevertirTodo    = $window.FindName("BtnRevertirTodo")
     $TxtTweaksHint      = $window.FindName("TxtTweaksHint")
 
-    # Controles Vista 3 (Comparativa / Historial)
     $BtnRefrescarHist   = $window.FindName("BtnRefrescarHist")
     $GridComparativa    = $window.FindName("GridComparativa")
     $GridHistorial      = $window.FindName("GridHistorial")
 
-    # Mapa de checkboxes de tweaks generados dinamicamente
     $script:TweakCheckboxes = @{}
+    $script:BgTask = @{
+        Busy        = $false
+        PowerShell  = $null
+        Runspace    = $null
+        AsyncResult = $null
+        Timer       = $null
+        LogQueue    = $null
+        Cancelled   = $false
+    }
+
+    $SetUiBusy = {
+        param([bool]$IsBusy, [string]$StatusMessage = "")
+        $script:BgTask.Busy = $IsBusy
+        $BtnEjecutarSondeo.IsEnabled  = (-not $IsBusy)
+        $BtnAplicarTweaks.IsEnabled   = (-not $IsBusy)
+        $BtnRevertirTweaks.IsEnabled  = (-not $IsBusy)
+        $BtnRevertirTodo.IsEnabled    = (-not $IsBusy)
+        $BtnRefrescarTweaks.IsEnabled = (-not $IsBusy)
+        $PrgBusy.Visibility           = if ($IsBusy) { 'Visible' } else { 'Collapsed' }
+        $BtnCancelarTarea.Visibility  = if ($IsBusy) { 'Visible' } else { 'Collapsed' }
+        if ($StatusMessage) { $TxtStatusBar.Text = $StatusMessage }
+    }
+
+    $StartBackgroundWork = {
+        param(
+            [string]$BusyStatus,
+            [scriptblock]$WorkerScript,
+            [hashtable]$WorkerArgs,
+            [bool]$LogToSondeoBox = $false,
+            [scriptblock]$OnComplete = $null
+        )
+
+        if ($script:BgTask.Busy) { return }
+
+        $logQueue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]'
+        $rs = [RunspaceFactory]::CreateRunspace()
+        $rs.Open()
+
+        $ps = [PowerShell]::Create()
+        $ps.Runspace = $rs
+        [void]$ps.AddScript($WorkerScript).AddArgument($rootDir).AddArgument($WorkerArgs).AddArgument($logQueue)
+
+        $script:BgTask.PowerShell  = $ps
+        $script:BgTask.Runspace    = $rs
+        $script:BgTask.LogQueue    = $logQueue
+        $script:BgTask.Cancelled   = $false
+        $script:BgTask.AsyncResult = $ps.BeginInvoke()
+
+        & $SetUiBusy $true $BusyStatus
+
+        $timer = New-Object System.Windows.Threading.DispatcherTimer
+        $timer.Interval = [TimeSpan]::FromMilliseconds(150)
+        $script:BgTask.Timer = $timer
+
+        $timer.Add_Tick(({
+            $msg = $null
+            while ($script:BgTask.LogQueue -and $script:BgTask.LogQueue.TryDequeue([ref]$msg)) {
+                if ($LogToSondeoBox) {
+                    $TxtLogSondeo.AppendText("$msg`r`n")
+                    $TxtLogSondeo.ScrollToEnd()
+                }
+                $TxtStatusBar.Text = $msg
+            }
+
+            if ($script:BgTask.AsyncResult -and $script:BgTask.AsyncResult.IsCompleted) {
+                $script:BgTask.Timer.Stop()
+                $resultObj = $null
+                $hadError = $null
+
+                try {
+                    if (-not $script:BgTask.Cancelled) {
+                        $resultObj = $script:BgTask.PowerShell.EndInvoke($script:BgTask.AsyncResult)
+                    }
+                    if ($script:BgTask.PowerShell.Streams.Error.Count -gt 0) {
+                        $hadError = ($script:BgTask.PowerShell.Streams.Error | Select-Object -First 1).Exception.Message
+                    }
+                } catch {
+                    $hadError = $_.Exception.Message
+                } finally {
+                    try { $script:BgTask.PowerShell.Dispose() } catch {}
+                    try { $script:BgTask.Runspace.Close(); $script:BgTask.Runspace.Dispose() } catch {}
+                    $script:BgTask.PowerShell  = $null
+                    $script:BgTask.Runspace    = $null
+                    $script:BgTask.AsyncResult = $null
+                }
+
+                if ($script:BgTask.Cancelled) {
+                    & $SetUiBusy $false "Operacion detenida por el usuario."
+                    if ($LogToSondeoBox) { $TxtLogSondeo.AppendText("`r`n[CANCELADO] Tarea detenida por el usuario.`r`n") }
+                } else {
+                    $doneText = if ($hadError) { "Completado con aviso: $hadError" } else { "Operacion completada correctamente." }
+                    & $SetUiBusy $false $doneText
+                    if ($OnComplete) { & $OnComplete $resultObj $hadError }
+                }
+            }
+        }).GetNewClosure())
+
+        $timer.Start()
+    }
+
+    $BtnCancelarTarea.Add_Click({
+        if ($script:BgTask.Busy -and $script:BgTask.PowerShell) {
+            $script:BgTask.Cancelled = $true
+            $TxtStatusBar.Text = "Deteniendo tarea en segundo plano..."
+            try { [void]$script:BgTask.PowerShell.BeginStop($null, $null) } catch {}
+        }
+    })
+
+    $window.Add_Closing({
+        if ($script:BgTask.Busy) {
+            $res = [System.Windows.MessageBox]::Show(
+                "Hay una operacion en curso en segundo plano. ¿Deseas detenerla y cerrar la ventana?",
+                "Tarea en ejecucion - SysVanguard",
+                'YesNo',
+                'Warning'
+            )
+            if ($res -ne 'Yes') {
+                $_.Cancel = $true
+                return
+            }
+            $script:BgTask.Cancelled = $true
+            if ($script:BgTask.Timer) { $script:BgTask.Timer.Stop() }
+            try { $script:BgTask.PowerShell.Stop(); $script:BgTask.PowerShell.Dispose() } catch {}
+            try { $script:BgTask.Runspace.Close(); $script:BgTask.Runspace.Dispose() } catch {}
+        }
+    })
 
     $UpdateSelectionCounter = {
         $marcados = @($script:TweakCheckboxes.Values | Where-Object { $_.IsChecked -eq $true }).Count
@@ -449,8 +578,6 @@ function Show-SysVanguardGui {
         $BtnRevertirTweaks.Content = "Revertir Marcados ($marcados)"
     }
 
-    # Funcion para poblar y refrescar el estado en vivo de los 19 tweaks
-    # IMPORTANTE: Todas las casillas inician DESMARCADAS ($false) para que el usuario solo ejecute lo que marque explicitamente.
     $RefreshTweaksUi = {
         $PanelTweaksSeguros.Children.Clear()
         $PanelTweaksMedio.Children.Clear()
@@ -501,7 +628,6 @@ function Show-SysVanguardGui {
         & $UpdateSelectionCounter
     }
 
-    # Funcion para poblar tablas de Comparativa e Historial
     $RefreshHistoryUi = {
         $histPath = Get-DefaultHistoryPath
         $history = @(Get-HistoryEntries $histPath)
@@ -525,7 +651,6 @@ function Show-SysVanguardGui {
         $GridHistorial.ItemsSource = $ultimas
     }
 
-    # Navegacion entre pestanas superiores
     $SetActiveTab = {
         param($ActiveName)
         $ViewSondeo.Visibility      = if ($ActiveName -eq 'Sondeo') { 'Visible' } else { 'Collapsed' }
@@ -541,15 +666,14 @@ function Show-SysVanguardGui {
 
     $BtnTabSondeo.Add_Click({ & $SetActiveTab 'Sondeo' })
     $BtnTabTweaks.Add_Click({
-        & $RefreshTweaksUi
+        if (-not $script:BgTask.Busy) { & $RefreshTweaksUi }
         & $SetActiveTab 'Tweaks'
     })
     $BtnTabComparativa.Add_Click({
-        & $RefreshHistoryUi
+        if (-not $script:BgTask.Busy) { & $RefreshHistoryUi }
         & $SetActiveTab 'Comparativa'
     })
 
-    # Botones de Presets rapidos en Vista 1
     $BtnPresetEntrada.Add_Click({
         $ChkHardware.IsChecked = $true; $ChkNetwork.IsChecked = $true; $ChkPersistence.IsChecked = $true
         $ChkAntivirus.IsChecked = $true; $ChkSystemState.IsChecked = $true; $ChkDefender.IsChecked = $true
@@ -579,75 +703,97 @@ function Show-SysVanguardGui {
         $TxtStatusBar.Text = "Flujo seleccionado: Solo Benchmark Pasivo en Reposo (60s)"
     })
 
-    # Ejecutar Sondeo desde GUI
+    # Ejecutar Sondeo de forma ASINCRONA (sin congelar la ventana WPF)
     $BtnEjecutarSondeo.Add_Click({
-        $etq = $CmbEtiqueta.SelectedItem.Content.ToString()
-        $TxtLogSondeo.Text = "=== Iniciando flujo [$etq] ($(Get-Date -Format 'HH:mm:ss')) ===`r`n"
-        $TxtStatusBar.Text = "Ejecutando auditoria [$etq]... Por favor espere."
-        [System.Windows.Forms.Application]::DoEvents() 2>$null
-        $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background)
-
-        $rep = [ordered]@{ Etiqueta = $etq }
-
-        if ($ChkRestorePoint.IsChecked) {
-            $TxtLogSondeo.AppendText("-> Verificando/creando Punto de Restauracion...`r`n")
-            $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background)
-            $rep.RestorePoint = Ensure-RestorePoint -Forzar
-        } else {
-            $rep.RestorePoint = [ordered]@{ Status = "Omitido desde GUI" }
+        $anyChecked = ($ChkHardware.IsChecked -or $ChkNetwork.IsChecked -or $ChkPersistence.IsChecked -or $ChkAntivirus.IsChecked -or $ChkSystemState.IsChecked -or $ChkDefender.IsChecked -or $ChkBenchmark.IsChecked)
+        if (-not $anyChecked) {
+            [System.Windows.MessageBox]::Show("Selecciona al menos un modulo de auditoria antes de iniciar.", "SysVanguard", 'OK', 'Information') | Out-Null
+            return
         }
 
-        if ($ChkHardware.IsChecked) {
-            $TxtLogSondeo.AppendText("-> Auditando Hardware, Discos, Contadores SMART y Bateria...`r`n")
-            $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background)
-            $rep.Hardware = Get-HardwareStatus
-        }
-        if ($ChkNetwork.IsChecked) {
-            $TxtLogSondeo.AppendText("-> Auditando Red, DNS, Proxy y archivo hosts...`r`n")
-            $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background)
-            $rep.NetworkAudit = Get-NetworkAndHostsAudit
-        }
-        if ($ChkPersistence.IsChecked) {
-            $TxtLogSondeo.AppendText("-> Auditando Persistencia (Arranque, Tareas Programadas y Firmas)...`r`n")
-            $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background)
-            $rep.Persistence = Get-StartupAudit
-        }
-        if ($ChkAntivirus.IsChecked) {
-            $TxtLogSondeo.AppendText("-> Consultando Antivirus (SecurityCenter2 decodificado)...`r`n")
-            $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background)
-            $rep.Antivirus = Get-InstalledAntivirus
-        }
-        if ($ChkSystemState.IsChecked) {
-            $TxtLogSondeo.AppendText("-> Consultando Estado del Sistema, Eventos Criticos (7d) e Inventario...`r`n")
-            $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background)
-            $rep.SystemState    = Get-SystemState
-            $rep.CriticalEvents = Get-CriticalEvents
-            $rep.Programs       = Get-ProgramInventory
-        }
-        if ($ChkDefender.IsChecked) {
-            $TxtLogSondeo.AppendText("-> Ejecutando Quick Scan con Windows Defender (MpCmdRun)...`r`n")
-            $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background)
-            $rep.Defender = Invoke-DefenderScan
-        }
-        if ($ChkBenchmark.IsChecked) {
-            $TxtLogSondeo.AppendText("-> Muestreando rendimiento pasivo en reposo (60 segundos)...`r`n")
-            $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background)
-            $rep.Benchmark = Measure-SystemBaseline -DurationSeconds 60 -IntervalSeconds 3
+        $etq = if ($CmbEtiqueta.SelectedItem) { $CmbEtiqueta.SelectedItem.Content.ToString() } else { "Diagnostico Rapido" }
+        $TxtLogSondeo.Text = "=== Iniciando flujo [$etq] en segundo plano ($(Get-Date -Format 'HH:mm:ss')) ===`r`n"
+
+        $argsSondeo = @{
+            Etiqueta      = $etq
+            ScriptVersion = $ScriptVersion
+            RestorePoint  = [bool]$ChkRestorePoint.IsChecked
+            Hardware      = [bool]$ChkHardware.IsChecked
+            Network       = [bool]$ChkNetwork.IsChecked
+            Persistence   = [bool]$ChkPersistence.IsChecked
+            Antivirus     = [bool]$ChkAntivirus.IsChecked
+            SystemState   = [bool]$ChkSystemState.IsChecked
+            Defender      = [bool]$ChkDefender.IsChecked
+            Benchmark     = [bool]$ChkBenchmark.IsChecked
         }
 
-        $histPath = Save-History $rep $ScriptVersion $etq
-        $outHtml  = New-HtmlReport $rep $histPath $ScriptVersion
+        $workerSondeo = {
+            param($RootPath, $Cfg, $Queue)
+            $coreMod = Join-Path $RootPath "modules\Core\Storage.psm1"
+            if (Test-Path -LiteralPath $coreMod) { Import-Module $coreMod -Force -WarningAction SilentlyContinue }
+            Get-ChildItem "$RootPath\modules\*.psm1" -Recurse | Where-Object { $_.Name -notin @('Storage.psm1', 'Gui.psm1') } | ForEach-Object {
+                Import-Module $_.FullName -Force -WarningAction SilentlyContinue
+            }
 
-        $TxtLogSondeo.AppendText("`r`n[COMPLETADO] Historial actualizado y reporte HTML abierto:`r`n$outHtml`r`n")
-        $TxtStatusBar.Text = "Sondeo [$etq] completado. Reporte generado en Escritorio."
-        & $RefreshHistoryUi
+            $rep = [ordered]@{ Etiqueta = $Cfg.Etiqueta }
+
+            if ($Cfg.RestorePoint) {
+                $Queue.Enqueue("-> Verificando/creando Punto de Restauracion...")
+                $rep.RestorePoint = Ensure-RestorePoint -Forzar
+            } else {
+                $rep.RestorePoint = [ordered]@{ Status = "Omitido desde GUI" }
+            }
+
+            if ($Cfg.Hardware) {
+                $Queue.Enqueue("-> Auditando Hardware, Discos, Contadores SMART y Bateria...")
+                $rep.Hardware = Get-HardwareStatus
+            }
+            if ($Cfg.Network) {
+                $Queue.Enqueue("-> Auditando Red, DNS, Proxy y archivo hosts...")
+                $rep.NetworkAudit = Get-NetworkAndHostsAudit
+            }
+            if ($Cfg.Persistence) {
+                $Queue.Enqueue("-> Auditando Persistencia (Arranque, Tareas Programadas y Firmas)...")
+                $rep.Persistence = Get-StartupAudit
+            }
+            if ($Cfg.Antivirus) {
+                $Queue.Enqueue("-> Consultando Antivirus (SecurityCenter2 decodificado)...")
+                $rep.Antivirus = Get-InstalledAntivirus
+            }
+            if ($Cfg.SystemState) {
+                $Queue.Enqueue("-> Consultando Estado del Sistema, Eventos Criticos (7d) e Inventario...")
+                $rep.SystemState    = Get-SystemState
+                $rep.CriticalEvents = Get-CriticalEvents
+                $rep.Programs       = Get-ProgramInventory
+            }
+            if ($Cfg.Defender) {
+                $Queue.Enqueue("-> Ejecutando Quick Scan con Windows Defender (MpCmdRun)...")
+                $rep.Defender = Invoke-DefenderScan
+            }
+            if ($Cfg.Benchmark) {
+                $Queue.Enqueue("-> Muestreando rendimiento pasivo en reposo (60 segundos - la ventana sigue activa)...")
+                $rep.Benchmark = Measure-SystemBaseline -DurationSeconds 60 -IntervalSeconds 3
+            }
+
+            $Queue.Enqueue("-> Guardando historial y generando reporte HTML...")
+            $histPath = Save-History $rep $Cfg.ScriptVersion $Cfg.Etiqueta
+            $outHtml  = New-HtmlReport $rep $histPath $Cfg.ScriptVersion
+            return $outHtml
+        }
+
+        & $StartBackgroundWork "Ejecutando sondeo [$etq]..." $workerSondeo $argsSondeo $true {
+            param($OutResult, $ErrMsg)
+            $htmlPath = if ($OutResult) { ($OutResult | Select-Object -Last 1) } else { "" }
+            $TxtLogSondeo.AppendText("`r`n[COMPLETADO] Historial actualizado y reporte HTML abierto:`r`n$htmlPath`r`n")
+            $TxtLogSondeo.ScrollToEnd()
+            & $RefreshHistoryUi
+        }
     })
 
     # Botones de la Vista 2 (Tweaks)
     $BtnSelSeguros.Add_Click({
         foreach ($kv in $script:TweakCheckboxes.GetEnumerator()) {
             $tag = $kv.Value.Tag
-            # Marca solo los de Nivel 1 (Seguros) que aun NO estan activos (excluyendo limpiezas puntuales salvo que se marquen a mano)
             $kv.Value.IsChecked = ($tag.NivelKey -eq 'Seguros' -and -not $tag.Completo -and $tag.Id -ne 'WPFTweaksDeleteTempFiles')
         }
         & $UpdateSelectionCounter
@@ -675,7 +821,7 @@ function Show-SysVanguardGui {
     })
     $BtnRefrescarTweaks.Add_Click({
         & $RefreshTweaksUi
-        $TxtStatusBar.Text = "Estado de Tweaks actualizado en milisegundos desde el Registro de Windows."
+        $TxtStatusBar.Text = "Estado de Tweaks actualizado desde el Registro de Windows."
     })
 
     $BtnAplicarTweaks.Add_Click({
@@ -684,20 +830,54 @@ function Show-SysVanguardGui {
             [System.Windows.MessageBox]::Show("Marca al menos una casilla [X] de los ajustes que deseas aplicar.", "SysVanguard", 'OK', 'Information') | Out-Null
             return
         }
+
+        $incluyeDism = ($seleccionados.Id -contains 'WPFTweaksDiskCleanup')
+        $avisoDism = if ($incluyeDism) { "`n`n[!] ATENCION: Marcaste 'Limpieza DISM /ResetBase'. Ese proceso tarda de 15 a 45 minutos y elimina la opcion de desinstalar actualizaciones previas." } else { "" }
+
         $listaNombres = ($seleccionados | ForEach-Object { " - [$($_.NivelKey)] $($_.Nombre)" }) -join "`n"
-        $msg = "Se aplicaran UNICAMENTE los siguientes $($seleccionados.Count) ajuste(s) marcados:`n`n$listaNombres`n`n(Con respaldo automatico en tweaks_state.json). ¿Continuar?"
+        $msg = "Se aplicaran UNICAMENTE los siguientes $($seleccionados.Count) ajuste(s) marcados:`n`n$listaNombres$avisoDism`n`n(Con respaldo automatico en tweaks_state.json). ¿Continuar?"
         $res = [System.Windows.MessageBox]::Show($msg, "Confirmar Aplicacion ($($seleccionados.Count) ajustes)", 'YesNo', 'Question')
-        if ($res -eq 'Yes') {
-            $idx = 0
-            foreach ($t in $seleccionados) {
-                $idx++
-                $TxtStatusBar.Text = "Aplicando ($idx/$($seleccionados.Count)): $($t.Nombre)..."
-                $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background)
-                Invoke-Tweak -TweakId $t.Id -NivelKey $t.NivelKey | Out-Null
+        if ($res -ne 'Yes') { return }
+
+        # Ofrecer Punto de Restauracion si no existe uno de hoy (consistencia de seguridad con el modo consola)
+        $crearRp = $false
+        if ((Get-Command Test-RestorePointToday -ErrorAction SilentlyContinue) -and -not (Test-RestorePointToday)) {
+            $rpChoice = [System.Windows.MessageBox]::Show(
+                "No se detecto un Punto de Restauracion creado el dia de hoy.`n`n¿Deseas crear un Punto de Restauracion antes de aplicar los tweaks?`n(Si = Crear punto y aplicar | No = Aplicar sin punto | Cancelar = Abortar)",
+                "Punto de Restauracion Preventivo",
+                'YesNoCancel',
+                'Question'
+            )
+            if ($rpChoice -eq 'Cancel') { return }
+            $crearRp = ($rpChoice -eq 'Yes')
+        }
+
+        $itemsPayload = @($seleccionados | ForEach-Object { @{ Id = $_.Id; NivelKey = $_.NivelKey; Nombre = $_.Nombre } })
+        $workerApply = {
+            param($RootPath, $Cfg, $Queue)
+            Import-Module (Join-Path $RootPath "modules\Core\Storage.psm1") -Force -WarningAction SilentlyContinue
+            Import-Module (Join-Path $RootPath "modules\Actions\RestorePoint.psm1") -Force -WarningAction SilentlyContinue
+            Import-Module (Join-Path $RootPath "modules\Actions\Tweaks.psm1") -Force -WarningAction SilentlyContinue
+
+            if ($Cfg.CreateRestorePoint) {
+                $Queue.Enqueue("Creando Punto de Restauracion del Sistema...")
+                Ensure-RestorePoint -Forzar | Out-Null
             }
+
+            $idx = 0
+            $total = $Cfg.Items.Count
+            foreach ($it in $Cfg.Items) {
+                $idx++
+                $Queue.Enqueue("Aplicando ($idx/$total): $($it.Nombre)...")
+                Invoke-Tweak -TweakId $it.Id -NivelKey $it.NivelKey | Out-Null
+            }
+            return $total
+        }
+
+        & $StartBackgroundWork "Aplicando $($seleccionados.Count) ajuste(s)..." $workerApply @{ Items = $itemsPayload; CreateRestorePoint = $crearRp } $false {
+            param($OutResult, $ErrMsg)
             & $RefreshTweaksUi
-            $TxtStatusBar.Text = "Listo: Se aplicaron $($seleccionados.Count) ajuste(s) correctamente."
-            [System.Windows.MessageBox]::Show("Se aplicaron los $($seleccionados.Count) ajustes seleccionados de forma instantanea.", "SysVanguard", 'OK', 'Information') | Out-Null
+            [System.Windows.MessageBox]::Show("Se aplicaron y respaldaron los ajustes seleccionados correctamente.", "SysVanguard", 'OK', 'Information') | Out-Null
         }
     })
 
@@ -710,39 +890,60 @@ function Show-SysVanguardGui {
         $listaNombres = ($seleccionados | ForEach-Object { " - [$($_.NivelKey)] $($_.Nombre)" }) -join "`n"
         $msg = "Se revertiran UNICAMENTE los siguientes $($seleccionados.Count) ajuste(s) a sus valores originales:`n`n$listaNombres`n`n¿Deseas continuar?"
         $res = [System.Windows.MessageBox]::Show($msg, "Confirmar Reversion ($($seleccionados.Count) ajustes)", 'YesNo', 'Warning')
-        if ($res -eq 'Yes') {
+        if ($res -ne 'Yes') { return }
+
+        $itemsPayload = @($seleccionados | ForEach-Object { @{ Id = $_.Id; Nombre = $_.Nombre } })
+        $workerUndo = {
+            param($RootPath, $Cfg, $Queue)
+            Import-Module (Join-Path $RootPath "modules\Core\Storage.psm1") -Force -WarningAction SilentlyContinue
+            Import-Module (Join-Path $RootPath "modules\Actions\Tweaks.psm1") -Force -WarningAction SilentlyContinue
+
             $idx = 0
-            foreach ($t in $seleccionados) {
+            $total = $Cfg.Items.Count
+            foreach ($it in $Cfg.Items) {
                 $idx++
-                $TxtStatusBar.Text = "Revirtiendo ($idx/$($seleccionados.Count)): $($t.Nombre)..."
-                $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background)
-                Undo-Tweak -TweakId $t.Id | Out-Null
+                $Queue.Enqueue("Revirtiendo ($idx/$total): $($it.Nombre)...")
+                Undo-Tweak -TweakId $it.Id | Out-Null
             }
+            return $total
+        }
+
+        & $StartBackgroundWork "Revirtiendo $($seleccionados.Count) ajuste(s)..." $workerUndo @{ Items = $itemsPayload } $false {
+            param($OutResult, $ErrMsg)
             & $RefreshTweaksUi
-            $TxtStatusBar.Text = "Listo: Se revirtieron $($seleccionados.Count) ajuste(s) a su estado original."
-            [System.Windows.MessageBox]::Show("Se revirtieron los $($seleccionados.Count) ajustes seleccionados.", "SysVanguard", 'OK', 'Information') | Out-Null
+            [System.Windows.MessageBox]::Show("Se revirtieron los ajustes seleccionados a su estado original.", "SysVanguard", 'OK', 'Information') | Out-Null
         }
     })
 
     $BtnRevertirTodo.Add_Click({
-        $msg = "Esta accion desactivara TODOS los perfiles y restaurara los valores originales de Registro y Servicios para los 19 tweaks.`n`n¿Confirmas la reversion total?"
+        $msg = "Esta accion desactivara TODOS los perfiles y restaurara los valores originales de Registro y Servicios.`n`n¿Confirmas la reversion total?"
         $res = [System.Windows.MessageBox]::Show($msg, "Reversion Total de Emergencia", 'YesNo', 'Warning')
-        if ($res -eq 'Yes') {
+        if ($res -ne 'Yes') { return }
+
+        $workerUndoAll = {
+            param($RootPath, $Cfg, $Queue)
+            Import-Module (Join-Path $RootPath "modules\Core\Storage.psm1") -Force -WarningAction SilentlyContinue
+            Import-Module (Join-Path $RootPath "modules\Actions\Tweaks.psm1") -Force -WarningAction SilentlyContinue
+
             $stAll = Get-AllTweaksStatus
             foreach ($t in $stAll.Tweaks) {
+                if ($t.Id -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup')) { continue }
                 if ($t.Activo -or $t.TieneBackup) {
+                    $Queue.Enqueue("Restaurando: $($t.Nombre)...")
                     Undo-Tweak -TweakId $t.Id | Out-Null
                 }
             }
+        }
+
+        & $StartBackgroundWork "Ejecutando reversion total de perfiles..." $workerUndoAll @{} $false {
+            param($OutResult, $ErrMsg)
             & $RefreshTweaksUi
-            $TxtStatusBar.Text = "Reversion total completada: todos los tweaks fueron restaurados."
             [System.Windows.MessageBox]::Show("Todos los perfiles fueron revertidos al estado original.", "SysVanguard", 'OK', 'Information') | Out-Null
         }
     })
 
     $BtnRefrescarHist.Add_Click({ & $RefreshHistoryUi })
 
-    # Inicializar datos al abrir la ventana
     & $RefreshTweaksUi
     & $RefreshHistoryUi
 
