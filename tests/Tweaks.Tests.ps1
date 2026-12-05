@@ -5,39 +5,42 @@
     Compatible con Pester 3.4.0 (incluido en Windows) y Pester 5+.
 #>
 
-$here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$repoRoot = Split-Path -Parent $here
-Import-Module (Join-Path $repoRoot 'modules\Core\Storage.psm1') -Force
-Import-Module (Join-Path $repoRoot 'modules\Actions\Tweaks.psm1') -Force
-
-function Assert-True {
-    param($Condition, [string]$Message = 'Se esperaba condicion verdadera.')
-    if (-not $Condition) { throw $Message }
-}
-
-function Assert-Equal {
-    param($Actual, $Expected, [string]$Message = '')
-    if ([string]$Actual -ne [string]$Expected) {
-        $prefix = if ($Message) { "$Message - " } else { "" }
-        throw "${prefix}Esperado: '$Expected', Actual: '$Actual'"
-    }
-}
-
-function Assert-NullOrMissing {
-    param([string]$RegPath, [string]$PropName, [string]$Message = '')
-    if (Test-Path -LiteralPath $RegPath) {
-        $p = Get-ItemProperty -LiteralPath $RegPath -Name $PropName -ErrorAction SilentlyContinue
-        if ($null -ne $p -and $null -ne $p.PSObject.Properties[$PropName]) {
-            throw "$Message - La propiedad '$PropName' no deberia existir en '$RegPath' (valor=$($p.$PropName))"
-        }
-    }
-}
-
 Describe 'Motor de Tweaks - Ida y Vuelta, Saneamiento de Snapshots y Secciones Dinamicas' {
 
-    $regRoot = 'HKCU:\Software\SysVanguardTest'
+    BeforeAll {
+        $here = if ($PSScriptRoot) { $PSScriptRoot } elseif ($PSCommandPath) { Split-Path -Parent $PSCommandPath } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+        $repoRoot = Split-Path -Parent $here
+        Import-Module (Join-Path $repoRoot 'modules\Core\Storage.psm1') -Force
+        Import-Module (Join-Path $repoRoot 'modules\Actions\Tweaks.psm1') -Force
+
+        $script:TestRegRoot = 'HKCU:\Software\SysVanguardTest'
+
+        function script:Assert-True {
+            param($Condition, [string]$Message = 'Se esperaba condicion verdadera.')
+            if (-not $Condition) { throw $Message }
+        }
+
+        function script:Assert-Equal {
+            param($Actual, $Expected, [string]$Message = '')
+            if ([string]$Actual -ne [string]$Expected) {
+                $prefix = if ($Message) { "$Message - " } else { "" }
+                throw "${prefix}Esperado: '$Expected', Actual: '$Actual'"
+            }
+        }
+
+        function script:Assert-NullOrMissing {
+            param([string]$RegPath, [string]$PropName, [string]$Message = '')
+            if (Test-Path -LiteralPath $RegPath) {
+                $p = Get-ItemProperty -LiteralPath $RegPath -Name $PropName -ErrorAction SilentlyContinue
+                if ($null -ne $p -and $null -ne $p.PSObject.Properties[$PropName]) {
+                    throw "$Message - La propiedad '$PropName' no deberia existir en '$RegPath' (valor=$($p.$PropName))"
+                }
+            }
+        }
+    }
 
     It '1. Ida y vuelta con <RemoveEntry>: aplica clave nueva, detecta ACTIVO y al revertir la elimina' {
+        $regRoot = 'HKCU:\Software\SysVanguardTest'
         $tmpDir = Join-Path $env:TEMP ("sv_pester_" + [guid]::NewGuid().ToString('N'))
         New-Item -Path $tmpDir -ItemType Directory -Force | Out-Null
         $catPath   = Join-Path $tmpDir 'catalog.json'
@@ -83,6 +86,7 @@ Describe 'Motor de Tweaks - Ida y Vuelta, Saneamiento de Snapshots y Secciones D
     }
 
     It '2. Ida y vuelta preservando valor personalizado previo del usuario (123 -> 506 -> 123)' {
+        $regRoot = 'HKCU:\Software\SysVanguardTest'
         $tmpDir = Join-Path $env:TEMP ("sv_pester_" + [guid]::NewGuid().ToString('N'))
         New-Item -Path $tmpDir -ItemType Directory -Force | Out-Null
         $catPath   = Join-Path $tmpDir 'catalog.json'
@@ -118,6 +122,7 @@ Describe 'Motor de Tweaks - Ida y Vuelta, Saneamiento de Snapshots y Secciones D
     }
 
     It '3. Prevencion de snapshot contaminado: si el tweak ya venia aplicado externamente (0), Undo restaura OriginalValue (1)' {
+        $regRoot = 'HKCU:\Software\SysVanguardTest'
         $tmpDir = Join-Path $env:TEMP ("sv_pester_" + [guid]::NewGuid().ToString('N'))
         New-Item -Path $tmpDir -ItemType Directory -Force | Out-Null
         $catPath   = Join-Path $tmpDir 'catalog.json'
@@ -154,6 +159,7 @@ Describe 'Motor de Tweaks - Ida y Vuelta, Saneamiento de Snapshots y Secciones D
     }
 
     It '4. Auto-saneamiento de snapshot legado contaminado en tweaks_state.json' {
+        $regRoot = 'HKCU:\Software\SysVanguardTest'
         $tmpDir = Join-Path $env:TEMP ("sv_pester_" + [guid]::NewGuid().ToString('N'))
         New-Item -Path $tmpDir -ItemType Directory -Force | Out-Null
         $catPath   = Join-Path $tmpDir 'catalog.json'
@@ -206,6 +212,7 @@ Describe 'Motor de Tweaks - Ida y Vuelta, Saneamiento de Snapshots y Secciones D
     }
 
     It '5. Lista blanca estricta en Undo-Tweak ignora claves manipuladas fuera del catalogo' {
+        $regRoot = 'HKCU:\Software\SysVanguardTest'
         $tmpDir = Join-Path $env:TEMP ("sv_pester_" + [guid]::NewGuid().ToString('N'))
         New-Item -Path $tmpDir -ItemType Directory -Force | Out-Null
         $catPath   = Join-Path $tmpDir 'catalog.json'
@@ -255,6 +262,7 @@ Describe 'Motor de Tweaks - Ida y Vuelta, Saneamiento de Snapshots y Secciones D
     }
 
     It '6. Descubrimiento dinamico de secciones arbitrarias (Seguros, Navegadores, ExperimentalCustom)' {
+        $regRoot = 'HKCU:\Software\SysVanguardTest'
         $tmpDir = Join-Path $env:TEMP ("sv_pester_" + [guid]::NewGuid().ToString('N'))
         New-Item -Path $tmpDir -ItemType Directory -Force | Out-Null
         $catPath   = Join-Path $tmpDir 'catalog.json'

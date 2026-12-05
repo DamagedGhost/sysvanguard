@@ -274,12 +274,22 @@ if ($ps.Streams.Error.Count -gt 0) { throw $ps.Streams.Error[0].Exception }
 $rs.Close()
 Write-Host "[PASS] 5. $xamlMsg" -ForegroundColor Green
 
-# 6. Ejecutar suite Pester de ida y vuelta sobre el motor de Tweaks
+# 6. Ejecutar suite Pester de ida y vuelta sobre el motor de Tweaks (compatible con Pester 3/4 y Pester 5+)
 Import-Module Pester -ErrorAction Stop
-$pesterRes = Invoke-Pester -Script (Join-Path $PSScriptRoot 'Tweaks.Tests.ps1') -PassThru -Quiet
+$pesterSuitePath = Join-Path $PSScriptRoot 'Tweaks.Tests.ps1'
+$pesterMajor = (Get-Module Pester | Sort-Object Version -Descending | Select-Object -First 1).Version.Major
+if ($pesterMajor -ge 5) {
+    $pesterCfg = New-PesterConfiguration
+    $pesterCfg.Run.Path = $pesterSuitePath
+    $pesterCfg.Run.PassThru = $true
+    $pesterCfg.Output.Verbosity = 'Minimal'
+    $pesterRes = Invoke-Pester -Configuration $pesterCfg
+} else {
+    $pesterRes = Invoke-Pester -Script $pesterSuitePath -PassThru -Quiet
+}
 if ($pesterRes.FailedCount -gt 0 -or $pesterRes.PassedCount -lt 6) {
     throw "Fallo suite Pester Tweaks.Tests.ps1 (Passed=$($pesterRes.PassedCount), Failed=$($pesterRes.FailedCount))"
 }
-Write-Host "[PASS] 6. Pester Tweaks.Tests.ps1 completado ($($pesterRes.PassedCount)/$($pesterRes.TotalCount) pruebas en verde)." -ForegroundColor Green
+Write-Host "[PASS] 6. Pester v$pesterMajor Tweaks.Tests.ps1 completado ($($pesterRes.PassedCount)/$($pesterRes.TotalCount) pruebas en verde)." -ForegroundColor Green
 
 Write-Host "`n=== TODOS LOS TESTS PASARON EXITOSAMENTE ===" -ForegroundColor Green

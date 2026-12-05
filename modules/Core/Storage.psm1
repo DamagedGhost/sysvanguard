@@ -50,8 +50,8 @@ function Test-SysVanguardDataDirSecure {
             $rightsInt = [int]$ace.FileSystemRights
             if ($esInseguro -and (($rightsInt -band $writeBits) -ne 0)) { return $false }
         }
-        $owner = (New-Object Security.Principal.NTAccount($acl.Owner)).Translate([Security.Principal.SecurityIdentifier]).Value
-        return ($owner -in @('S-1-5-32-544', 'S-1-5-18'))
+        $ownerSid = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+        return (($ownerSid -in @('S-1-5-32-544', 'S-1-5-18')) -or ($ownerSid -match '^S-1-5-21-[\d\-]+-500$'))
     } catch {
         return $false
     }
@@ -69,12 +69,14 @@ function Protect-SysVanguardDataDir {
     }
 
     try {
-        # 1. Tomar propiedad (Administradores) de la carpeta y su contenido
-        & takeown.exe /F "$Path" /A /R /D S 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) { & takeown.exe /F "$Path" /A /R /D Y 2>&1 | Out-Null }
+        # 1. Tomar propiedad (Administradores) de la carpeta y su contenido (independiente del idioma del SO)
+        & takeown.exe /F "$Path" /A 2>&1 | Out-Null
+        & takeown.exe /F "$Path" /A /R /D Y 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { & takeown.exe /F "$Path" /A /R /D S 2>&1 | Out-Null }
+        & icacls.exe "$Path" /setowner '*S-1-5-32-544' /T /C /Q 2>&1 | Out-Null
 
-        # 2. Romper herencia de ProgramData y dejar solo SYSTEM/Admins (F) + Usuarios (RX) con un /grant:r por SID
-        & icacls.exe "$Path" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' /grant:r '*S-1-5-32-544:(OI)(CI)F' /grant:r '*S-1-5-32-545:(OI)(CI)RX' /Q 2>&1 | Out-Null
+        # 2. Romper herencia de ProgramData y dejar solo SYSTEM/Admins (F) + Usuarios (RX) por SID
+        & icacls.exe "$Path" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /Q 2>&1 | Out-Null
 
         # 3. Restablecer ACEs explicitas de archivos hijos para que hereden solo de la carpeta endurecida
         if (Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue) {
