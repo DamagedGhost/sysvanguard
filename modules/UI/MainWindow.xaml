@@ -3,14 +3,27 @@
         Title="SysVanguard - Suite Tecnica Windows"
         Width="1180" Height="770" MinWidth="980" MinHeight="650"
         WindowStartupLocation="CenterScreen"
-        Background="#141619" Foreground="#E6EDF3"
-        FontFamily="Segoe UI">
+        Background="{DynamicResource bg}" Foreground="{DynamicResource ink}"
+        FontFamily="Bahnschrift, Segoe UI">
 
     <Window.Resources>
+        <!-- Tokens de diseno - Tema Ghost por defecto; Opacity con Binding evita CanFreeze en Style.Seal() para repintado en vivo -->
+        <SolidColorBrush x:Key="bg" Color="#1B1A17" Opacity="{Binding Source=1.0}"/>
+        <SolidColorBrush x:Key="panel" Color="#24221E" Opacity="{Binding Source=1.0}"/>
+        <SolidColorBrush x:Key="panel2" Color="#2C2A25" Opacity="{Binding Source=1.0}"/>
+        <SolidColorBrush x:Key="line" Color="#3E3B33" Opacity="{Binding Source=1.0}"/>
+        <SolidColorBrush x:Key="ink" Color="#D8D2BE" Opacity="{Binding Source=1.0}"/>
+        <SolidColorBrush x:Key="inkDim" Color="#948E7B" Opacity="{Binding Source=1.0}"/>
+        <SolidColorBrush x:Key="gold" Color="#BFA46A" Opacity="{Binding Source=1.0}"/>
+        <SolidColorBrush x:Key="ok" Color="#8FA06A" Opacity="{Binding Source=1.0}"/>
+        <SolidColorBrush x:Key="warn" Color="#D1A24A" Opacity="{Binding Source=1.0}"/>
+        <SolidColorBrush x:Key="bad" Color="#C4553B" Opacity="{Binding Source=1.0}"/>
+        <SolidColorBrush x:Key="info" Color="#7F9AA0" Opacity="{Binding Source=1.0}"/>
+
         <Style x:Key="NavTabButton" TargetType="Button">
-            <Setter Property="Background" Value="#21262D"/>
-            <Setter Property="Foreground" Value="#E6EDF3"/>
-            <Setter Property="BorderBrush" Value="#30363D"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource ink}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource line}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="15,8"/>
             <Setter Property="Margin" Value="0,0,8,0"/>
@@ -23,10 +36,19 @@
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="5" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                CornerRadius="0" Padding="{TemplateBinding Padding}">
+                            <ContentControl x:Name="Cp" Content="{TemplateBinding Content}"
+                                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                                            Foreground="{TemplateBinding Foreground}"
+                                            IsTabStop="False"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource ink}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource ink}"/>
+                                <Setter TargetName="Cp" Property="Foreground" Value="{StaticResource bg}"/>
+                            </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
                             </Trigger>
@@ -37,9 +59,9 @@
         </Style>
 
         <Style x:Key="ActionButton" TargetType="Button">
-            <Setter Property="Background" Value="#238636"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#2EA043"/>
+            <Setter Property="Background" Value="{StaticResource gold}"/>
+            <Setter Property="Foreground" Value="{StaticResource bg}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource gold}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="14,7"/>
             <Setter Property="Margin" Value="4"/>
@@ -52,10 +74,19 @@
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                CornerRadius="0" Padding="{TemplateBinding Padding}">
+                            <ContentControl x:Name="Cp" Content="{TemplateBinding Content}"
+                                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                                            Foreground="{TemplateBinding Foreground}"
+                                            IsTabStop="False"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource ink}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource ink}"/>
+                                <Setter TargetName="Cp" Property="Foreground" Value="{StaticResource bg}"/>
+                            </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
                             </Trigger>
@@ -66,60 +97,102 @@
         </Style>
 
         <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
-            <Setter Property="Background" Value="#21262D"/>
-            <Setter Property="BorderBrush" Value="#30363D"/>
-            <Setter Property="Foreground" Value="#C9D1D9"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="{StaticResource line}"/>
+            <Setter Property="Foreground" Value="{StaticResource ink}"/>
         </Style>
 
         <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
-            <Setter Property="Background" Value="#9E6A03"/>
-            <Setter Property="BorderBrush" Value="#D29922"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="{StaticResource bad}"/>
+            <Setter Property="Foreground" Value="{StaticResource ink}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="0" Padding="{TemplateBinding Padding}">
+                            <ContentControl x:Name="Cp" Content="{TemplateBinding Content}"
+                                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                                            Foreground="{TemplateBinding Foreground}"
+                                            IsTabStop="False"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource bad}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource bad}"/>
+                                <Setter TargetName="Cp" Property="Foreground" Value="{StaticResource bg}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="#E6EDF3"/>
+            <Setter Property="Foreground" Value="{StaticResource ink}"/>
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Margin" Value="0,5,0,5"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
 
-        <!-- Estilo Dark Mode nativo para tablas DataGrid -->
+        <!-- Estilo Ghost plano para tablas DataGrid (sin lineas verticales, seleccion invertida) -->
         <Style x:Key="DarkDataGridHeader" TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="#21262D"/>
-            <Setter Property="Foreground" Value="#58A6FF"/>
+            <Setter Property="Background" Value="{StaticResource panel}"/>
+            <Setter Property="Foreground" Value="{StaticResource inkDim}"/>
+            <Setter Property="FontFamily" Value="Bahnschrift, Segoe UI"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Padding" Value="10,7"/>
-            <Setter Property="BorderBrush" Value="#30363D"/>
-            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+            <Setter Property="BorderBrush" Value="{StaticResource gold}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
         </Style>
 
         <Style x:Key="DarkDataGridCell" TargetType="DataGridCell">
             <Setter Property="Padding" Value="8,5"/>
-            <Setter Property="BorderBrush" Value="#21262D"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Foreground" Value="#E6EDF3"/>
+            <Setter Property="Foreground" Value="{StaticResource ink}"/>
             <Style.Triggers>
                 <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#1F6FEB"/>
-                    <Setter Property="Foreground" Value="White"/>
+                    <Setter Property="Background" Value="{StaticResource ink}"/>
+                    <Setter Property="Foreground" Value="{StaticResource bg}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="DarkDataGridRow" TargetType="DataGridRow">
+            <Setter Property="BorderThickness" Value="0"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource panel2}"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{StaticResource ink}"/>
+                    <Setter Property="Foreground" Value="{StaticResource bg}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="DarkDataGrid" TargetType="DataGrid">
-            <Setter Property="Background" Value="#0D1117"/>
-            <Setter Property="Foreground" Value="#E6EDF3"/>
-            <Setter Property="RowBackground" Value="#161B22"/>
-            <Setter Property="AlternatingRowBackground" Value="#1C2128"/>
-            <Setter Property="BorderBrush" Value="#30363D"/>
+            <Setter Property="Background" Value="{StaticResource bg}"/>
+            <Setter Property="Foreground" Value="{StaticResource ink}"/>
+            <Setter Property="RowBackground" Value="{StaticResource panel}"/>
+            <Setter Property="AlternatingRowBackground" Value="{StaticResource panel2}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource line}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="HorizontalGridLinesBrush" Value="#30363D"/>
-            <Setter Property="VerticalGridLinesBrush" Value="#21262D"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource line}"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
             <Setter Property="ColumnHeaderStyle" Value="{StaticResource DarkDataGridHeader}"/>
             <Setter Property="CellStyle" Value="{StaticResource DarkDataGridCell}"/>
+            <Setter Property="RowStyle" Value="{StaticResource DarkDataGridRow}"/>
             <Setter Property="RowHeaderWidth" Value="0"/>
+            <Setter Property="FontFamily" Value="Consolas"/>
             <Setter Property="FontSize" Value="12"/>
         </Style>
     </Window.Resources>
@@ -132,31 +205,42 @@
         </Grid.RowDefinitions>
 
         <!-- BARRA SUPERIOR ESTILO WINUTIL -->
-        <Border Grid.Row="0" Background="#161B22" BorderBrush="#30363D" BorderThickness="0,0,0,1" Padding="18,0">
+        <Border Grid.Row="0" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="0,0,0,1" Padding="18,0">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,22,0">
-                    <TextBlock Text="SYSVANGUARD" FontSize="18" FontWeight="Bold" Foreground="#58A6FF" VerticalAlignment="Center"/>
-                    <Border Background="#1F6FEB" CornerRadius="4" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="TxtVersionBadge" Text="v0.9.0 GUI" FontSize="11" FontWeight="SemiBold" Foreground="White"/>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
+                    <TextBlock Text="SYSVANGUARD" FontFamily="Georgia" FontSize="18" FontWeight="Bold" Foreground="{StaticResource ink}" VerticalAlignment="Center"/>
+                    <Border Background="Transparent" BorderBrush="{StaticResource gold}" BorderThickness="1" CornerRadius="0" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="TxtVersionBadge" Text="GUI" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource gold}"/>
                     </Border>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="BtnTabSondeo" Content="1. Sondeo y Benchmark" Style="{StaticResource NavTabButton}" Background="#1F6FEB" BorderBrush="#388BFD"/>
-                    <Button x:Name="BtnTabTweaks" Content="2. Tweaks y Perfiles" Style="{StaticResource NavTabButton}"/>
-                    <Button x:Name="BtnTabSoftware" Content="3. Software (WinGet)" Style="{StaticResource NavTabButton}"/>
-                    <Button x:Name="BtnTabComparativa" Content="4. Comparativa / Historial" Style="{StaticResource NavTabButton}"/>
+                    <Button x:Name="BtnTabPanel" Content="01 PANEL" Style="{StaticResource NavTabButton}" Background="{StaticResource gold}" Foreground="{StaticResource bg}" BorderBrush="{StaticResource gold}"/>
+                    <Button x:Name="BtnTabSondeo" Content="02 DIAGNÓSTICO" Style="{StaticResource NavTabButton}"/>
+                    <Button x:Name="BtnTabTweaks" Content="03 AJUSTES" Style="{StaticResource NavTabButton}"/>
+                    <Button x:Name="BtnTabSoftware" Content="04 SOFTWARE" Style="{StaticResource NavTabButton}"/>
+                    <Button x:Name="BtnTabComparativa" Content="05 ARCHIVO" Style="{StaticResource NavTabButton}"/>
                 </StackPanel>
 
-                <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <TextBlock x:Name="TxtMachineInfo" Text="Equipo: -" FontSize="12" Foreground="#8B949E" HorizontalAlignment="Right"/>
-                    <TextBlock x:Name="TxtProfileSummary" Text="Detectando estado..." FontSize="11" Foreground="#58A6FF" HorizontalAlignment="Right"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,14,0">
+                    <TextBlock Text="TEMA:" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource inkDim}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="CmbTemaGui" Width="82" SelectedIndex="0" Padding="6,3" FontSize="11.5" VerticalAlignment="Center" ToolTip="Tema visual de la interfaz grafica">
+                        <ComboBoxItem Content="Ghost"/>
+                        <ComboBoxItem Content="Oscuro"/>
+                        <ComboBoxItem Content="Claro"/>
+                    </ComboBox>
+                </StackPanel>
+
+                <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right">
+                    <TextBlock x:Name="TxtMachineInfo" Text="EQUIPO: -" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource inkDim}" HorizontalAlignment="Right"/>
+                    <TextBlock x:Name="TxtProfileSummary" Text="SINCRONIZANDO..." FontFamily="Consolas" FontSize="11" Foreground="{StaticResource gold}" HorizontalAlignment="Right"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -164,18 +248,111 @@
         <!-- CONTENEDOR CENTRAL DE VISTAS -->
         <Grid Grid.Row="1" Margin="16">
 
-            <!-- VISTA 1: SONDEO, DIAGNOSTICO Y BENCHMARK PASIVO -->
-            <Grid x:Name="ViewSondeo" Visibility="Visible">
+            <!-- VISTA 1: 01 PANEL (LECTURA: RESUMEN EN VIVO DEL EQUIPO) -->
+            <Grid x:Name="ViewPanel" Visibility="Visible">
+                <Border Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0">
+                    <Grid>
+                        <!-- Esquinas en L en la tarjeta principal de 01 PANEL -->
+                        <Border Width="12" Height="12" BorderBrush="{StaticResource gold}" BorderThickness="2,2,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"/>
+                        <Border Width="12" Height="12" BorderBrush="{StaticResource gold}" BorderThickness="0,2,2,0" HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False"/>
+                        <Border Width="12" Height="12" BorderBrush="{StaticResource gold}" BorderThickness="2,0,0,2" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False"/>
+                        <Border Width="12" Height="12" BorderBrush="{StaticResource gold}" BorderThickness="0,0,2,2" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False"/>
+
+                        <Grid Margin="24,20">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="01 // PANEL — ESTADO GENERAL DEL EQUIPO" FontFamily="Georgia" FontSize="16" FontWeight="Bold" Foreground="{StaticResource ink}"/>
+                                    <TextBlock Text="LECTURA EN VIVO // INDICADORES LOCALES DEL EQUIPO" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource inkDim}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                                <Button x:Name="BtnRefrescarPanel" Grid.Column="1" Content="Actualizar Panel" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"/>
+                            </Grid>
+
+                            <UniformGrid Grid.Row="1" Columns="3" Margin="-6,18,-6,18">
+                                <Border Background="{StaticResource bg}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="16,14" Margin="6">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="EQUIPO / SESION" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource inkDim}"/>
+                                        <TextBlock x:Name="TxtPanelEquipo" Text="-" FontFamily="Consolas" FontSize="16" FontWeight="Bold" Foreground="{StaticResource ink}" Margin="0,10,0,6" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="TxtPanelEquipoSub" Text="SINCRONIZANDO..." FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource inkDim}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{StaticResource bg}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="16,14" Margin="6">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="LINEA BASE (ENTRADA)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource inkDim}"/>
+                                        <TextBlock x:Name="TxtPanelEntrada" Text="-" FontFamily="Consolas" FontSize="15" FontWeight="Bold" Foreground="{StaticResource ink}" Margin="0,10,0,6" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="TxtPanelEntradaSub" Text="SINCRONIZANDO..." FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource inkDim}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{StaticResource bg}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="16,14" Margin="6">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="CORRIDAS REGISTRADAS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource inkDim}"/>
+                                        <TextBlock x:Name="TxtPanelCorridas" Text="0" FontFamily="Consolas" FontSize="16" FontWeight="Bold" Foreground="{StaticResource ink}" Margin="0,10,0,6" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="TxtPanelCorridasSub" Text="SIN REGISTROS" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource inkDim}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{StaticResource bg}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="16,14" Margin="6">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="TWEAKS ACTIVOS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource inkDim}"/>
+                                        <TextBlock x:Name="TxtPanelTweaks" Text="-" FontFamily="Consolas" FontSize="15" FontWeight="Bold" Foreground="{StaticResource ink}" Margin="0,10,0,6" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="TxtPanelTweaksSub" Text="SINCRONIZANDO..." FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource inkDim}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{StaticResource bg}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="16,14" Margin="6">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="REINICIO PENDIENTE" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource inkDim}"/>
+                                        <TextBlock x:Name="TxtPanelReinicio" Text="-" FontFamily="Consolas" FontSize="15" FontWeight="Bold" Foreground="{StaticResource ink}" Margin="0,10,0,6" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="TxtPanelReinicioSub" Text="SINCRONIZANDO..." FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource inkDim}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{StaticResource bg}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="16,14" Margin="6">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="WINGET DISPONIBLE" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource inkDim}"/>
+                                        <TextBlock x:Name="TxtPanelWinget" Text="-" FontFamily="Consolas" FontSize="15" FontWeight="Bold" Foreground="{StaticResource ink}" Margin="0,10,0,6" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="TxtPanelWingetSub" Text="SINCRONIZANDO..." FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource inkDim}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+
+                            <Border Grid.Row="2" BorderBrush="{StaticResource line}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="ACCESOS RAPIDOS:" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource inkDim}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <Button x:Name="BtnIrDiagnostico" Content="Ir a 02 DIAGNOSTICO" Style="{StaticResource SecondaryButton}"/>
+                                    <Button x:Name="BtnIrAjustes" Content="Ir a 03 AJUSTES" Style="{StaticResource SecondaryButton}"/>
+                                    <Button x:Name="BtnIrSoftware" Content="Ir a 04 SOFTWARE" Style="{StaticResource SecondaryButton}"/>
+                                    <Button x:Name="BtnIrArchivo" Content="Ir a 05 ARCHIVO" Style="{StaticResource SecondaryButton}"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- VISTA 2: 02 DIAGNOSTICO Y BENCHMARK PASIVO -->
+            <Grid x:Name="ViewSondeo" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="420"/>
                     <ColumnDefinition Width="16"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="16">
+                <Border Grid.Column="0" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="16">
                     <StackPanel>
-                        <TextBlock Text="ETAPAS DE TRABAJO (SELECCION RAPIDA)" FontSize="13" FontWeight="Bold" Foreground="#58A6FF" Margin="0,0,0,8"/>
-                        <TextBlock Text="Elige un flujo preconfigurado o marca las casillas a medida:" FontSize="11.5" Foreground="#8B949E" Margin="0,0,0,10"/>
+                        <TextBlock Text="ETAPAS DE TRABAJO (SELECCION RAPIDA)" FontSize="13" FontWeight="Bold" Foreground="{StaticResource info}" Margin="0,0,0,8"/>
+                        <TextBlock Text="Elige un flujo preconfigurado o marca las casillas a medida:" FontSize="11.5" Foreground="{StaticResource inkDim}" Margin="0,0,0,10"/>
 
                         <UniformGrid Columns="2" Margin="0,0,0,14">
                             <Button x:Name="BtnPresetEntrada" Content="Recepcion (Entrada)" Style="{StaticResource SecondaryButton}" ToolTip="Activa todos los modulos + Benchmark para fijar la linea base Antes"/>
@@ -184,9 +361,9 @@
                             <Button x:Name="BtnPresetSoloBm" Content="Solo Benchmark Reposo" Style="{StaticResource SecondaryButton}" ToolTip="Unicamente medicion pasiva de CPU, RAM y procesos de fondo"/>
                         </UniformGrid>
 
-                        <Separator Background="#30363D" Margin="0,4,0,12"/>
+                        <Separator Background="{StaticResource line}" Margin="0,4,0,12"/>
 
-                        <TextBlock Text="MODULOS DE AUDITORIA A EJECUTAR" FontSize="13" FontWeight="Bold" Foreground="#7EE787" Margin="0,0,0,8"/>
+                        <TextBlock Text="A MEDIDA: MODULOS DE AUDITORIA A EJECUTAR" FontSize="13" FontWeight="Bold" Foreground="{StaticResource ok}" Margin="0,0,0,8"/>
                         <CheckBox x:Name="ChkHardware" Content="Hardware, Discos SMART, Drivers PnP y Bateria" IsChecked="True"/>
                         <CheckBox x:Name="ChkNetwork" Content="Red, Servidores DNS, Proxy y Archivo hosts" IsChecked="True"/>
                         <CheckBox x:Name="ChkPersistence" Content="Persistencia (Arranque, Tareas, LOLBins y Firmas)" IsChecked="True"/>
@@ -196,10 +373,10 @@
                         <CheckBox x:Name="ChkBenchmark" Content="Benchmark Pasivo en Reposo (60 seg Stand-by)" IsChecked="False"/>
                         <CheckBox x:Name="ChkRestorePoint" Content="Crear Punto de Restauracion antes de iniciar" IsChecked="False"/>
 
-                        <Separator Background="#30363D" Margin="0,12,0,12"/>
+                        <Separator Background="{StaticResource line}" Margin="0,12,0,12"/>
 
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
-                            <TextBlock Text="Etiqueta de corrida:" VerticalAlignment="Center" Width="125" Foreground="#C9D1D9"/>
+                            <TextBlock Text="Etiqueta de corrida:" VerticalAlignment="Center" Width="125" Foreground="{StaticResource inkDim}"/>
                             <ComboBox x:Name="CmbEtiqueta" Width="220" SelectedIndex="0" Padding="6,4">
                                 <ComboBoxItem Content="Diagnostico Rapido"/>
                                 <ComboBoxItem Content="Entrada (Antes)"/>
@@ -212,22 +389,22 @@
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Column="2" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="16">
+                <Border Grid.Column="2" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="16">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="REGISTRO DE ACTIVIDAD EN SEGUNDO PLANO (SIN BLOQUEO DE UI)" FontSize="13" FontWeight="Bold" Foreground="#58A6FF" Margin="0,0,0,10"/>
-                        <TextBox x:Name="TxtLogSondeo" Grid.Row="1" Background="#0D1117" Foreground="#7EE787" BorderBrush="#30363D"
+                        <TextBlock Grid.Row="0" Text="REGISTRO DE ACTIVIDAD EN SEGUNDO PLANO (SIN BLOQUEO DE UI)" FontSize="13" FontWeight="Bold" Foreground="{StaticResource info}" Margin="0,0,0,10"/>
+                        <TextBox x:Name="TxtLogSondeo" Grid.Row="1" Background="{StaticResource bg}" Foreground="{StaticResource ink}" BorderBrush="{StaticResource line}"
                                  FontFamily="Consolas" FontSize="12" IsReadOnly="True" TextWrapping="Wrap"
                                  VerticalScrollBarVisibility="Auto" Padding="10"
-                                 Text="Listo. Selecciona un flujo a la izquierda (ej. Recepcion, Entrega o Chequeo Express) y presiona 'Ejecutar Sondeo'."/>
+                                 Text="&gt; Listo. Selecciona un flujo o modulos y presiona EJECUTAR SONDEO."/>
                     </Grid>
                 </Border>
             </Grid>
 
-            <!-- VISTA 2: TWEAKS Y PERFILES (ESTILO WINUTIL 2 COLUMNAS) -->
+            <!-- VISTA 2: TWEAKS Y PERFILES (DINAMICO POR SECCIONES DEL CATALOGO) -->
             <Grid x:Name="ViewTweaks" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -235,21 +412,22 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Border Grid.Row="0" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,12">
+                <Border Grid.Row="0" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="12,8" Margin="0,0,0,12">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Seleccion Rapida:" FontWeight="Bold" Foreground="#58A6FF" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                            <Button x:Name="BtnSelSeguros" Content="Marcar Faltantes Nivel 1 (Seguros)" Style="{StaticResource SecondaryButton}" ToolTip="Marca unicamente los ajustes Seguros que aun estan INACTIVOS en tu PC"/>
-                            <Button x:Name="BtnSelMedio" Content="Marcar Faltantes Nivel 2 (Medio)" Style="{StaticResource SecondaryButton}" ToolTip="Marca unicamente los ajustes de Riesgo Medio que aun estan INACTIVOS"/>
-                            <Button x:Name="BtnSelActivos" Content="Marcar Activos (Para Revertir)" Style="{StaticResource SecondaryButton}" ToolTip="Marca todos los tweaks actualmente ACTIVOS por si deseas revertirlos"/>
+                        <WrapPanel Grid.Column="0" VerticalAlignment="Center">
+                            <Button x:Name="BtnSubAjustesTodo" Content="[ TODO ]" Style="{StaticResource SecondaryButton}" Background="{StaticResource gold}" Foreground="{StaticResource bg}" BorderBrush="{StaticResource gold}"/>
+                            <Button x:Name="BtnSubAjustesSistema" Content="[ SISTEMA ]" Style="{StaticResource SecondaryButton}"/>
+                            <Button x:Name="BtnSubAjustesNavegadores" Content="[ NAVEGADORES ]" Style="{StaticResource SecondaryButton}" Margin="4,4,14,4"/>
+                            <TextBlock Text="Seleccion Rapida:" FontWeight="Bold" Foreground="{StaticResource info}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <WrapPanel x:Name="PanelTweakQuickButtons" VerticalAlignment="Center"/>
+                            <Button x:Name="BtnSelActivos" Content="Marcar Activos (Revertir)" Style="{StaticResource SecondaryButton}" ToolTip="Marca todos los tweaks actualmente ACTIVOS por si deseas revertirlos"/>
                             <Button x:Name="BtnSelNinguno" Content="Desmarcar Todos" Style="{StaticResource SecondaryButton}"/>
-                        </StackPanel>
-                        <Button x:Name="BtnRefrescarTweaks" Grid.Column="2" Content="Refrescar Estado Real del PC" Style="{StaticResource SecondaryButton}"/>
+                        </WrapPanel>
+                        <Button x:Name="BtnRefrescarTweaks" Grid.Column="1" Content="Refrescar Estado Real del PC" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"/>
                     </Grid>
                 </Border>
 
@@ -260,75 +438,31 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="0" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="14">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                            </Grid.RowDefinitions>
-                            <StackPanel Grid.Row="0" Margin="0,0,0,10">
-                                <TextBlock x:Name="HdrNivel1" Text="NIVEL 1: SEGUROS (ESENCIALES - CERO RIESGO)" FontSize="13.5" FontWeight="Bold" Foreground="#7EE787"/>
-                                <TextBlock Text="Las casillas empiezan desmarcadas: marca SOLO los ajustes que quieras Aplicar o Revertir ahora. (R) = Requiere reinicio." FontSize="11" Foreground="#8B949E" TextWrapping="Wrap"/>
-                            </StackPanel>
-                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                                <StackPanel x:Name="PanelTweaksSeguros"/>
-                            </ScrollViewer>
-                        </Grid>
+                    <Border Grid.Column="0" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="14">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="PanelTweaksCol1"/>
+                        </ScrollViewer>
                     </Border>
 
-                    <Grid Grid.Column="2">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="*"/>
-                            <RowDefinition Height="12"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-
-                        <Border Grid.Row="0" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="14">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="*"/>
-                                </Grid.RowDefinitions>
-                                <StackPanel Grid.Row="0" Margin="0,0,0,8">
-                                    <TextBlock x:Name="HdrNivel2" Text="NIVEL 2: RIESGO MEDIO (AVANZADOS / TELEMETRIA)" FontSize="13.5" FontWeight="Bold" Foreground="#D29922"/>
-                                    <TextBlock Text="Pueden mostrar avisos de 'administrado por tu organizacion' u ocultar el panel de Widgets." FontSize="11" Foreground="#8B949E" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                                    <StackPanel x:Name="PanelTweaksMedio"/>
-                                </ScrollViewer>
-                            </Grid>
-                        </Border>
-
-                        <Border Grid.Row="2" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="14">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="*"/>
-                                </Grid.RowDefinitions>
-                                <StackPanel Grid.Row="0" Margin="0,0,0,8">
-                                    <TextBlock x:Name="HdrNivel3" Text="NIVEL 3: RIESGO CRITICO (PRECAUCION)" FontSize="13.5" FontWeight="Bold" Foreground="#F85149"/>
-                                    <TextBlock Text="Pueden afectar notificaciones en segundo plano (WhatsApp/Alarmas), Microsoft Store o limpieza DISM." FontSize="11" Foreground="#8B949E" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                                    <StackPanel x:Name="PanelTweaksCritico"/>
-                                </ScrollViewer>
-                            </Grid>
-                        </Border>
-                    </Grid>
+                    <Border Grid.Column="2" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="14">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="PanelTweaksCol2"/>
+                        </ScrollViewer>
+                    </Border>
                 </Grid>
 
-                <Border Grid.Row="2" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,12,0,0">
+                <Border Grid.Row="2" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="12,10" Margin="0,12,0,0">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="TxtTweaksHint" Grid.Column="0" VerticalAlignment="Center" Foreground="#8B949E" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"
-                                   Text="Pasa el cursor sobre cualquier ajuste para leer su descripcion tecnica y advertencias."/>
+                        <TextBlock x:Name="TxtTweaksHint" Grid.Column="0" VerticalAlignment="Center" Foreground="{StaticResource inkDim}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"
+                                   Text="&gt; Listo. Pasa el cursor sobre un ajuste para inspeccionar detalle y advertencias. (R) = REINICIO."/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
                             <Button x:Name="BtnAplicarTweaks" Content="Aplicar Marcados (0)" Style="{StaticResource ActionButton}"/>
                             <Button x:Name="BtnRevertirTweaks" Content="Revertir Marcados (0)" Style="{StaticResource DangerButton}"/>
-                            <Button x:Name="BtnRevertirTodo" Content="EMERGENCIA: Revertir TODO a Original" Style="{StaticResource DangerButton}" Background="#B62324" BorderBrush="#F85149"/>
+                            <Button x:Name="BtnRevertirTodo" Content="EMERGENCIA: Revertir TODO a Original" Style="{StaticResource DangerButton}"/>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -342,20 +476,18 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Border Grid.Row="0" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,12">
+                <Border Grid.Row="0" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="12,8" Margin="0,0,0,12">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Kit Rapido:" FontWeight="Bold" Foreground="#58A6FF" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                            <Button x:Name="BtnSwSelBasico" Content="Kit Basico Cliente (7-Zip, VLC, SumatraPDF, VCRedist)" Style="{StaticResource SecondaryButton}"/>
-                            <Button x:Name="BtnSwSelDiag" Content="Kit Diagnostico (CrystalDiskInfo, HWMonitor)" Style="{StaticResource SecondaryButton}"/>
+                            <TextBlock Text="Kits:" FontWeight="Bold" Foreground="{StaticResource info}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <WrapPanel x:Name="PanelSoftwareKits" VerticalAlignment="Center"/>
                             <Button x:Name="BtnSwSelNinguno" Content="Desmarcar Todos" Style="{StaticResource SecondaryButton}"/>
                         </StackPanel>
-                        <Button x:Name="BtnRefrescarSoftware" Grid.Column="2" Content="Refrescar Programas Instalados" Style="{StaticResource SecondaryButton}"/>
+                        <Button x:Name="BtnRefrescarSoftware" Grid.Column="1" Content="Refrescar Programas Instalados" Style="{StaticResource SecondaryButton}"/>
                     </Grid>
                 </Border>
 
@@ -366,28 +498,32 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="0" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="14">
+                    <Border Grid.Column="0" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="14">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel x:Name="PanelSoftwareCol1"/>
                         </ScrollViewer>
                     </Border>
 
-                    <Border Grid.Column="2" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="14">
+                    <Border Grid.Column="2" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="14">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel x:Name="PanelSoftwareCol2"/>
                         </ScrollViewer>
                     </Border>
                 </Grid>
 
-                <Border Grid.Row="2" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,12,0,0">
+                <Border Grid.Row="2" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="12,10" Margin="0,12,0,0">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="TxtSoftwareHint" Grid.Column="0" VerticalAlignment="Center" Foreground="#8B949E" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"
-                                   Text="Instalacion silenciosa y verificada desde el repositorio oficial de Microsoft WinGet."/>
-                        <Button x:Name="BtnInstalarSoftware" Grid.Column="1" Content="Instalar Seleccionados via WinGet (0)" Style="{StaticResource ActionButton}"/>
+                        <TextBlock x:Name="TxtSoftwareHint" Grid.Column="0" VerticalAlignment="Center" Foreground="{StaticResource inkDim}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"
+                                   Text="&gt; Listo. Catalogo oficial Microsoft WinGet verificado."/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button x:Name="BtnInstalarSoftware" Content="Instalar (0)" Style="{StaticResource ActionButton}"/>
+                            <Button x:Name="BtnActualizarSoftware" Content="Actualizar (0)" Style="{StaticResource SecondaryButton}"/>
+                            <Button x:Name="BtnDesinstalarSoftware" Content="Desinstalar (0)" Style="{StaticResource DangerButton}"/>
+                        </StackPanel>
                     </Grid>
                 </Border>
             </Grid>
@@ -402,29 +538,32 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
-                    <TextBlock Text="COMPARATIVA ESTADISTICA (ANTES VS. AHORA) E HISTORIAL DEL EQUIPO" FontSize="14" FontWeight="Bold" Foreground="#58A6FF" VerticalAlignment="Center"/>
+                    <TextBlock Text="05 // ARCHIVO — COMPARATIVA (ANTES VS. AHORA) E HISTORIAL DEL EQUIPO" FontFamily="Georgia" FontSize="14" FontWeight="Bold" Foreground="{StaticResource info}" VerticalAlignment="Center"/>
                     <Button x:Name="BtnRefrescarHist" Content="Actualizar Tablas" Style="{StaticResource SecondaryButton}" Margin="16,0,0,0"/>
+                    <Button x:Name="BtnAbrirReportes" Content="Abrir Reporte HTML Anterior" Style="{StaticResource SecondaryButton}"/>
                 </StackPanel>
 
-                <Border Grid.Row="1" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="12">
+                <Border Grid.Row="1" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="12">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="Comparativa de la ultima corrida contra Linea Base (Entrada / Previa)" FontWeight="SemiBold" Foreground="#7EE787" Margin="0,0,0,8"/>
+                        <TextBlock Grid.Row="0" Text="Comparativa de la ultima corrida contra Linea Base (Entrada / Previa)" FontWeight="SemiBold" Foreground="{StaticResource ok}" Margin="0,0,0,8"/>
                         <DataGrid x:Name="GridComparativa" Grid.Row="1" AutoGenerateColumns="True" IsReadOnly="True" Style="{StaticResource DarkDataGrid}"/>
+                        <TextBlock x:Name="TxtEmptyComparativa" Grid.Row="1" Text="SIN REGISTROS SUFICIENTES PARA COMPARATIVA (MINIMO 2 CORRIDAS)" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource inkDim}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False"/>
                     </Grid>
                 </Border>
 
-                <Border Grid.Row="3" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="12">
+                <Border Grid.Row="3" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="12">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="Ultimas 10 corridas registradas en este equipo (%ProgramData%\SondeoPC\historial.json)" FontWeight="SemiBold" Foreground="#58A6FF" Margin="0,0,0,8"/>
+                        <TextBlock Grid.Row="0" Text="Ultimas 10 corridas registradas en este equipo (%ProgramData%\SondeoPC\historial.json)" FontWeight="SemiBold" Foreground="{StaticResource info}" Margin="0,0,0,8"/>
                         <DataGrid x:Name="GridHistorial" Grid.Row="1" AutoGenerateColumns="True" IsReadOnly="True" Style="{StaticResource DarkDataGrid}"/>
+                        <TextBlock x:Name="TxtEmptyHistorial" Grid.Row="1" Text="SIN REGISTROS" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource inkDim}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False"/>
                     </Grid>
                 </Border>
             </Grid>
@@ -432,16 +571,18 @@
         </Grid>
 
         <!-- BARRA DE ESTADO INFERIOR CON PROGRESO Y CANCELACION ASINCRONA -->
-        <Border Grid.Row="2" Background="#0D1117" BorderBrush="#30363D" BorderThickness="0,1,0,0" Padding="18,0">
+        <Border Grid.Row="2" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="0,1,0,0" Padding="18,0">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="TxtStatusBar" Grid.Column="0" Text="Estado: Listo | Ejecucion asincrona segura con respaldo pre-aplicacion" VerticalAlignment="Center" FontSize="11.5" Foreground="#8B949E"/>
-                <ProgressBar x:Name="PrgBusy" Grid.Column="1" Width="160" Height="12" IsIndeterminate="True" Visibility="Collapsed" Margin="12,0" VerticalAlignment="Center"/>
-                <Button x:Name="BtnCancelarTarea" Grid.Column="2" Content="Detener Tarea" Style="{StaticResource DangerButton}" Visibility="Collapsed" Padding="10,3" FontSize="11" Background="#B62324"/>
+                <TextBlock x:Name="TxtStatusBar" Grid.Column="0" Text="&gt; Listo." VerticalAlignment="Center" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource inkDim}"/>
+                <ProgressBar x:Name="PrgBusy" Grid.Column="1" Width="160" Height="2" Background="{StaticResource line}" Foreground="{StaticResource gold}" BorderThickness="0" IsIndeterminate="True" Visibility="Collapsed" Margin="12,0" VerticalAlignment="Center"/>
+                <Button x:Name="BtnCancelarTarea" Grid.Column="2" Content="Detener Tarea" Style="{StaticResource DangerButton}" Visibility="Collapsed" Padding="10,3" FontSize="11"/>
+                <TextBlock x:Name="TxtStatusMeta" Grid.Column="3" Text="-" VerticalAlignment="Center" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource inkDim}" Margin="16,0,0,0"/>
             </Grid>
         </Border>
     </Grid>

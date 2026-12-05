@@ -3,6 +3,35 @@
     "proyecto": "SysVanguard",
     "descripcion": "Catalogo curado de software esencial y herramientas de diagnostico verificadas en el repositorio oficial de Microsoft WinGet."
   },
+  "Kits": {
+    "Basico": {
+      "nombre": "Kit Basico Cliente",
+      "descripcion": "Utilidades esenciales cotidianas (7-Zip, VLC, SumatraPDF, VCRedist)",
+      "paquetes": [
+        "7zip.7zip",
+        "VideoLAN.VLC",
+        "SumatraPDF.SumatraPDF",
+        "Microsoft.VCRedist.2015+.x64"
+      ]
+    },
+    "Diagnostico": {
+      "nombre": "Kit Diagnostico",
+      "descripcion": "Sensores termicos y salud SMART (CrystalDiskInfo, HWMonitor)",
+      "paquetes": [
+        "CrystalDewWorld.CrystalDiskInfo",
+        "CPUID.HWMonitor"
+      ]
+    },
+    "NavegadoresPrivacidad": {
+      "nombre": "Navegadores Privacidad",
+      "descripcion": "Navegadores enfocados en privacidad (Brave, Zen Browser, Firefox)",
+      "paquetes": [
+        "Brave.Brave",
+        "Zen-Team.Zen-Browser",
+        "Mozilla.Firefox"
+      ]
+    }
+  },
   "Paquetes": [
     {
       "id": "7zip.7zip",
@@ -38,6 +67,13 @@
       "categoria": "Navegadores",
       "patron_deteccion": "Brave*",
       "descripcion": "Navegador basado en Chromium con bloqueo nativo de rastreadores y publicidad."
+    },
+    {
+      "id": "Zen-Team.Zen-Browser",
+      "nombre": "Zen Browser",
+      "categoria": "Navegadores",
+      "patron_deteccion": "Zen Browser*",
+      "descripcion": "Navegador moderno basado en Firefox enfocado en productividad, pestanas verticales y privacidad."
     },
     {
       "id": "Mozilla.Firefox",

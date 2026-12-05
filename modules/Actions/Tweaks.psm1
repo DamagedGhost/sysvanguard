@@ -2,10 +2,12 @@
     Tweaks.psm1
     Gestor de Perfiles y Tweaks Reversibles para SysVanguard.
     Soporta:
-      - Deteccion en tiempo real (<150ms via API nativa .NET Registry) de los 3 niveles (Seguros, RiesgoMedio, RiesgoCritico).
+      - Descubrimiento dinamico de cualquier seccion definida en 'config/essential.json' (sin listas fijas).
+      - Metadatos de presentacion leidos desde '_metadata.secciones' (titulo, subtitulo, color, color_hex).
+      - Deteccion en tiempo real (<150ms via API nativa .NET Registry).
       - Almacenamiento endurecido en '%ProgramData%\SondeoPC\tweaks_state.json' (protegido contra EoP via Storage.psm1).
-      - Prevencion y auto-saneamiento de snapshots contaminados (cuando el tweak ya venia activo desde WinUtil).
-      - Lista blanca estricta contra el catalogo en Undo-Tweak y ejecucion aislada sin Invoke-Expression.
+      - Inyeccion opcional de -CatalogPath y -StateFilePath para pruebas automatizadas aisladas.
+      - Prevencion y auto-saneamiento de snapshots contaminados y lista blanca estricta en Undo-Tweak.
 #>
 
 if (-not (Get-Command Get-SysVanguardDataDir -ErrorAction SilentlyContinue)) {
@@ -18,8 +20,12 @@ if (-not (Get-Command Get-SysVanguardDataDir -ErrorAction SilentlyContinue)) {
 function Get-TweakCatalog {
     param([string]$Path = "")
 
-    if ($Path -and (Test-Path -LiteralPath $Path)) {
-        return (Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json)
+    if ($Path) {
+        if (Test-Path -LiteralPath $Path) {
+            return (Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json)
+        }
+        Write-Host "No se encontro el archivo de catalogo especificado: $Path" -ForegroundColor Yellow
+        return $null
     }
 
     $candidatos = @(
@@ -37,7 +43,31 @@ function Get-TweakCatalog {
     return $null
 }
 
+function Get-TweakSectionNames {
+    param($Catalog)
+    if (-not $Catalog) { return @() }
+    return @($Catalog.PSObject.Properties | Where-Object { $_.Name -notlike '_*' } | Select-Object -ExpandProperty Name)
+}
+
 function Get-TweakStateFilePath {
+    param([string]$StateFilePath = "")
+
+    if ($StateFilePath) {
+        $parentDir = Split-Path -Parent $StateFilePath
+        if ($parentDir -and -not (Test-Path -LiteralPath $parentDir)) {
+            New-Item -Path $parentDir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
+        }
+        if (-not (Test-Path -LiteralPath $StateFilePath)) {
+            $init = [ordered]@{
+                UltimaActualizacion = (Get-Date).ToString('s')
+                Equipo              = $env:COMPUTERNAME
+                Tweaks              = [ordered]@{}
+            }
+            ($init | ConvertTo-Json -Depth 6) | Out-File -FilePath $StateFilePath -Encoding UTF8
+        }
+        return $StateFilePath
+    }
+
     $dir = if (Get-Command Get-SysVanguardDataDir -ErrorAction SilentlyContinue) {
         Get-SysVanguardDataDir
     } else {
@@ -71,7 +101,9 @@ function Get-TweakStateFilePath {
 }
 
 function Get-TweakSavedState {
-    $path = Get-TweakStateFilePath
+    param([string]$StateFilePath = "")
+
+    $path = Get-TweakStateFilePath -StateFilePath $StateFilePath
     if (Test-Path -LiteralPath $path) {
         try {
             $raw = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -88,8 +120,11 @@ function Get-TweakSavedState {
 }
 
 function Save-TweakSavedState {
-    param($StateObj)
-    $path = Get-TweakStateFilePath
+    param(
+        $StateObj,
+        [string]$StateFilePath = ""
+    )
+    $path = Get-TweakStateFilePath -StateFilePath $StateFilePath
     $StateObj.UltimaActualizacion = (Get-Date).ToString('s')
     ($StateObj | ConvertTo-Json -Depth 8) | Out-File -FilePath $path -Encoding UTF8
 }
@@ -137,7 +172,6 @@ function Invoke-IsolatedCatalogScript {
     $scriptText = ($Lines -join "`n")
     try {
         # Ejecutar en un child scope aislado (& scriptblock) en lugar de Invoke-Expression
-        # para evitar colisionar ni sobrescribir variables internas del modulo Tweaks.psm1
         $sb = [scriptblock]::Create($scriptText)
         & $sb
     } catch {
@@ -149,9 +183,10 @@ function Test-SingleTweakActive {
     param(
         [string]$TweakId,
         $TweakObj,
-        $SavedState = $null
+        $SavedState = $null,
+        [string]$StateFilePath = ""
     )
-    if ($null -eq $SavedState) { $SavedState = Get-TweakSavedState }
+    if ($null -eq $SavedState) { $SavedState = Get-TweakSavedState -StateFilePath $StateFilePath }
     $savedEntry = if ($SavedState.Tweaks.PSObject.Properties[$TweakId]) { $SavedState.Tweaks.$TweakId } else { $null }
 
     # 1. Si el tweak define claves de registro, verificar en vivo via API nativa .NET Registry (<1ms)
@@ -235,7 +270,7 @@ function Test-SingleTweakActive {
         }
     }
 
-    # 3. Para limpiezas puntuales, consultar estado registrado en tweaks_state.json
+    # 3. Para limpiezas puntuales u otros scripts, consultar estado registrado en tweaks_state.json
     $activoGuardado = ($null -ne $savedEntry -and $savedEntry.Activo -eq $true)
     $esLimpieza = ($TweakId -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup'))
     $texto = if ($activoGuardado) {
@@ -255,37 +290,50 @@ function Test-SingleTweakActive {
 }
 
 function Get-AllTweaksStatus {
-    $cat = Get-TweakCatalog
-    if (-not $cat) { return $null }
-    $saved = Get-TweakSavedState
-
-    $nivelesMeta = @(
-        @{ Key = 'Seguros';       Numero = 1; Titulo = 'Nivel 1: SEGUROS (Esenciales / Cero Riesgo)';      Color = 'Green' }
-        @{ Key = 'RiesgoMedio';   Numero = 2; Titulo = 'Nivel 2: RIESGO MEDIO (Avanzados / Telemetria)';   Color = 'Yellow' }
-        @{ Key = 'RiesgoCritico'; Numero = 3; Titulo = 'Nivel 3: RIESGO CRITICO (Agresivos / Cuidado)';    Color = 'Red' }
+    param(
+        [string]$CatalogPath = "",
+        [string]$StateFilePath = ""
     )
+
+    $cat = Get-TweakCatalog -Path $CatalogPath
+    if (-not $cat) { return $null }
+    $saved = Get-TweakSavedState -StateFilePath $StateFilePath
+
+    $sectionNames = Get-TweakSectionNames -Catalog $cat
+    $metaSecciones = if ($cat.PSObject.Properties['_metadata'] -and $cat._metadata -and $cat._metadata.PSObject.Properties['secciones']) {
+        $cat._metadata.secciones
+    } else {
+        $null
+    }
 
     $nivelesResult = @()
     $todosLosTweaks = @()
     $globalIdx = 1
+    $secNum = 1
 
-    foreach ($nm in $nivelesMeta) {
-        $secName = $nm.Key
+    foreach ($secName in $sectionNames) {
         $secObj = $cat.$secName
         if (-not $secObj) { continue }
+
+        $secMeta = if ($metaSecciones -and $metaSecciones.PSObject.Properties[$secName]) { $metaSecciones.$secName } else { $null }
+        $tituloBase = if ($secMeta -and $secMeta.PSObject.Properties['titulo'] -and $secMeta.titulo) { $secMeta.titulo } else { $secName }
+        $subtitulo  = if ($secMeta -and $secMeta.PSObject.Properties['subtitulo'] -and $secMeta.subtitulo) { $secMeta.subtitulo } else { "" }
+        $color      = if ($secMeta -and $secMeta.PSObject.Properties['color'] -and $secMeta.color) { $secMeta.color } else { "Cyan" }
+        $colorHex   = if ($secMeta -and $secMeta.PSObject.Properties['color_hex'] -and $secMeta.color_hex) { $secMeta.color_hex } else { "#58A6FF" }
+        $tituloFull = "Nivel ${secNum}: $tituloBase"
 
         $itemsNivel = @()
         foreach ($prop in $secObj.PSObject.Properties) {
             $tId = $prop.Name
             $tVal = $prop.Value
-            $st = Test-SingleTweakActive -TweakId $tId -TweakObj $tVal -SavedState $saved
+            $st = Test-SingleTweakActive -TweakId $tId -TweakObj $tVal -SavedState $saved -StateFilePath $StateFilePath
 
             $reqReboot = ($tVal.PSObject.Properties['requiere_reinicio'] -and $tVal.requiere_reinicio -eq $true)
             $itemInfo = [PSCustomObject]@{
                 Indice           = $globalIdx
                 Id               = $tId
                 NivelKey         = $secName
-                NivelNumero      = $nm.Numero
+                NivelNumero      = $secNum
                 Nombre           = $tVal.nombre
                 Descripcion      = $tVal.descripcion
                 Advertencia      = $tVal.advertencia_riesgo
@@ -310,15 +358,18 @@ function Get-AllTweaksStatus {
 
         $nivelesResult += [PSCustomObject]@{
             Key          = $secName
-            Numero       = $nm.Numero
-            Titulo       = $nm.Titulo
-            Color        = $nm.Color
+            Numero       = $secNum
+            Titulo       = $tituloFull
+            Subtitulo    = $subtitulo
+            Color        = $color
+            ColorHex     = $colorHex
             Total        = $totalCount
             Activos      = $activosCount
             EstadoPerfil = $estadoPerfil
             PerfilActivo = ($activosCount -gt 0)
             Items        = $itemsNivel
         }
+        $secNum++
     }
 
     return [PSCustomObject]@{
@@ -331,14 +382,16 @@ function Invoke-Tweak {
     param(
         [Parameter(Mandatory = $true)]
         [string]$TweakId,
-        [string]$NivelKey = ""
+        [string]$NivelKey = "",
+        [string]$CatalogPath = "",
+        [string]$StateFilePath = ""
     )
 
-    $cat = Get-TweakCatalog
+    $cat = Get-TweakCatalog -Path $CatalogPath
     if (-not $cat) { return $null }
 
     $tweakObj = $null
-    foreach ($sec in @('Seguros', 'RiesgoMedio', 'RiesgoCritico')) {
+    foreach ($sec in (Get-TweakSectionNames -Catalog $cat)) {
         if ($cat.$sec.PSObject.Properties[$TweakId]) {
             $tweakObj = $cat.$sec.$TweakId
             if (-not $NivelKey) { $NivelKey = $sec }
@@ -350,7 +403,7 @@ function Invoke-Tweak {
         return $null
     }
 
-    $saved = Get-TweakSavedState
+    $saved = Get-TweakSavedState -StateFilePath $StateFilePath
     $existingSaved = if ($saved.Tweaks.PSObject.Properties[$TweakId]) { $saved.Tweaks.$TweakId } else { $null }
 
     Write-Host "  -> Aplicando: $($tweakObj.nombre) [$TweakId]..." -ForegroundColor Cyan
@@ -371,7 +424,7 @@ function Invoke-Tweak {
                 if ($null -ne $curVal) {
                     $propExisted = $true
                     if ([string]$curVal -eq [string]$r.Value -and [string]$r.OriginalValue -ne [string]$r.Value) {
-                        # El registro ya tenia el valor del tweak (ej. aplicado antes con WinUtil); no guardar el valor del tweak como 'original'
+                        # El registro ya tenia el valor del tweak; no guardar el valor del tweak como 'original'
                         $wasAlreadyApplied = $true
                         $prevVal = $null
                     } else {
@@ -446,7 +499,7 @@ function Invoke-Tweak {
         Invoke-IsolatedCatalogScript -Lines @($tweakObj.InvokeScript) -ContextId $TweakId
     }
 
-    # 4. Guardar estado y snapshot en tweaks_state.json
+    # 4. Guardar estado y snapshot
     $record = [PSCustomObject]@{
         Id          = $TweakId
         Nivel       = $NivelKey
@@ -462,7 +515,7 @@ function Invoke-Tweak {
     } else {
         $saved.Tweaks | Add-Member -NotePropertyName $TweakId -NotePropertyValue $record -Force
     }
-    Save-TweakSavedState -StateObj $saved
+    Save-TweakSavedState -StateObj $saved -StateFilePath $StateFilePath
 
     Write-Host "     [OK] Aplicado y respaldado correctamente." -ForegroundColor Green
     return $record
@@ -471,14 +524,16 @@ function Invoke-Tweak {
 function Undo-Tweak {
     param(
         [Parameter(Mandatory = $true)]
-        [string]$TweakId
+        [string]$TweakId,
+        [string]$CatalogPath = "",
+        [string]$StateFilePath = ""
     )
 
-    $cat = Get-TweakCatalog
+    $cat = Get-TweakCatalog -Path $CatalogPath
     if (-not $cat) { return $null }
 
     $tweakObj = $null
-    foreach ($sec in @('Seguros', 'RiesgoMedio', 'RiesgoCritico')) {
+    foreach ($sec in (Get-TweakSectionNames -Catalog $cat)) {
         if ($cat.$sec.PSObject.Properties[$TweakId]) {
             $tweakObj = $cat.$sec.$TweakId
             break
@@ -489,12 +544,12 @@ function Undo-Tweak {
         return $null
     }
 
-    $saved = Get-TweakSavedState
+    $saved = Get-TweakSavedState -StateFilePath $StateFilePath
     $savedEntry = if ($saved.Tweaks.PSObject.Properties[$TweakId]) { $saved.Tweaks.$TweakId } else { $null }
 
     Write-Host "  <- Revirtiendo: $($tweakObj.nombre) [$TweakId]..." -ForegroundColor Yellow
 
-    # Construir LISTA BLANCA estricta de claves de Registro permitidas para este Tweak desde config/essential.json
+    # Construir LISTA BLANCA estricta de claves de Registro permitidas para este Tweak
     $allowedRegMap = @{}
     if ($tweakObj.PSObject.Properties['registry'] -and $tweakObj.registry) {
         foreach ($r in $tweakObj.registry) {
@@ -522,7 +577,6 @@ function Undo-Tweak {
             }
             $catReg = $allowedRegMap[$lookupKey]
 
-            # Detectar si el snapshot guardo accidentalmente el propio valor del tweak (cuando venia activo desde WinUtil)
             $wasAlready = ($snap.PSObject.Properties['WasAlreadyApplied'] -and $snap.WasAlreadyApplied -eq $true)
             $contaminated = $wasAlready -or (
                 $snap.PropExisted -and
@@ -532,13 +586,17 @@ function Undo-Tweak {
             )
 
             try {
-                if ($catReg.OriginalValue -eq '<RemoveEntry>' -or $snap.FallbackVal -eq '<RemoveEntry>' -or (-not $snap.PropExisted -and -not $contaminated)) {
+                if ((-not $snap.PropExisted -and -not $contaminated) -or ($contaminated -and $catReg.OriginalValue -eq '<RemoveEntry>')) {
                     if (Test-Path -LiteralPath $catReg.Path -ErrorAction SilentlyContinue) {
                         Remove-ItemProperty -LiteralPath $catReg.Path -Name $catReg.Name -Force -ErrorAction SilentlyContinue
                     }
                 } else {
                     $rawRestore = if ($contaminated -or $null -eq $snap.PreviousVal) { $catReg.OriginalValue } else { $snap.PreviousVal }
-                    if ($null -ne $rawRestore -and $rawRestore -ne '<RemoveEntry>') {
+                    if ($rawRestore -eq '<RemoveEntry>') {
+                        if (Test-Path -LiteralPath $catReg.Path -ErrorAction SilentlyContinue) {
+                            Remove-ItemProperty -LiteralPath $catReg.Path -Name $catReg.Name -Force -ErrorAction SilentlyContinue
+                        }
+                    } elseif ($null -ne $rawRestore) {
                         if (-not (Test-Path -LiteralPath $catReg.Path -ErrorAction SilentlyContinue)) {
                             New-Item -Path $catReg.Path -Force -ErrorAction SilentlyContinue | Out-Null
                         }
@@ -570,7 +628,7 @@ function Undo-Tweak {
         }
     }
 
-    # 2. Ejecutar UndoScript del catalogo primero (valores por defecto seguros) y luego aplicar SvcSnapshot validado contra lista blanca
+    # 2. Ejecutar UndoScript del catalogo primero y luego aplicar SvcSnapshot validado contra lista blanca
     if ($tweakObj.PSObject.Properties['UndoScript'] -and $tweakObj.UndoScript) {
         Invoke-IsolatedCatalogScript -Lines @($tweakObj.UndoScript) -ContextId "$TweakId (Undo)"
     }
@@ -599,12 +657,12 @@ function Undo-Tweak {
         }
     }
 
-    # 3. Actualizar estado en tweaks_state.json
+    # 3. Actualizar estado
     if ($savedEntry) {
         $savedEntry.Activo = $false
         $savedEntry.Fecha  = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
         $saved.Tweaks.$TweakId = $savedEntry
-        Save-TweakSavedState -StateObj $saved
+        Save-TweakSavedState -StateObj $saved -StateFilePath $StateFilePath
     }
 
     Write-Host "     [OK] Revertido a su estado original." -ForegroundColor Green
@@ -613,42 +671,45 @@ function Undo-Tweak {
 function Enable-TweakProfile {
     param(
         [Parameter(Mandatory = $true)]
-        [ValidateSet('Seguros', 'RiesgoMedio', 'RiesgoCritico')]
-        [string]$NivelKey
+        [string]$NivelKey,
+        [string]$CatalogPath = "",
+        [string]$StateFilePath = "",
+        [switch]$Force
     )
 
-    $statusAll = Get-AllTweaksStatus
+    $statusAll = Get-AllTweaksStatus -CatalogPath $CatalogPath -StateFilePath $StateFilePath
+    if (-not $statusAll) { return }
     $nivelObj = $statusAll.Niveles | Where-Object { $_.Key -eq $NivelKey } | Select-Object -First 1
-    if (-not $nivelObj) { return }
+    if (-not $nivelObj) {
+        $validas = ($statusAll.Niveles | Select-Object -ExpandProperty Key) -join ', '
+        throw "La seccion/perfil '$NivelKey' no existe en el catalogo. Secciones disponibles: $validas"
+    }
 
     Write-Host "`n=======================================================================" -ForegroundColor $nivelObj.Color
     Write-Host "  ACTIVAR PERFIL: $($nivelObj.Titulo)" -ForegroundColor $nivelObj.Color
     Write-Host "  Cantidad de ajustes en este nivel: $($nivelObj.Total)" -ForegroundColor White
     Write-Host "=======================================================================" -ForegroundColor $nivelObj.Color
 
-    if ($NivelKey -eq 'RiesgoCritico') {
-        Write-Host "`n  [!] ADVERTENCIA DE RIESGO CRITICO:" -ForegroundColor Red
-        Write-Host "      Este nivel incluye bloqueo de apps en 2do plano (afecta alarmas/WhatsApp)," -ForegroundColor Yellow
-        Write-Host "      permisos ACL en Microsoft Store y limpieza DISM /ResetBase (tarda 15-45 min)." -ForegroundColor Yellow
-    } elseif ($NivelKey -eq 'RiesgoMedio') {
-        Write-Host "`n  [!] AVISO DE RIESGO MEDIO:" -ForegroundColor Yellow
-        Write-Host "      Desactiva servicios de telemetria (DiagTrack), oculta Widgets y ajusta SvcHost." -ForegroundColor DarkGray
+    if ($nivelObj.Subtitulo) {
+        Write-Host "`n  [i] $($nivelObj.Subtitulo)" -ForegroundColor Gray
     }
 
-    $conf = Read-Host "`nConfirmas la ACTIVACION de los ajustes pendientes de '$NivelKey'? (escribe 's' para confirmar)"
-    if ($conf -ne 's') {
-        Write-Host "Operacion cancelada por el usuario." -ForegroundColor Yellow
-        return
-    }
+    if (-not $Force) {
+        $conf = Read-Host "`nConfirmas la ACTIVACION de los ajustes pendientes de '$NivelKey'? (escribe 's' para confirmar)"
+        if ($conf -ne 's') {
+            Write-Host "Operacion cancelada por el usuario." -ForegroundColor Yellow
+            return
+        }
 
-    if (Get-Command Test-RestorePointToday -ErrorAction SilentlyContinue) {
-        if (-not (Test-RestorePointToday)) {
-            $crearRp = Read-Host "Se recomienda crear un Punto de Restauracion antes de aplicar el perfil. Crear ahora? (s/n, por defecto s)"
-            if ($crearRp -eq '' -or $crearRp -eq 's') {
-                Ensure-RestorePoint -Forzar | Out-Null
+        if (Get-Command Test-RestorePointToday -ErrorAction SilentlyContinue) {
+            if (-not (Test-RestorePointToday)) {
+                $crearRp = Read-Host "Se recomienda crear un Punto de Restauracion antes de aplicar el perfil. Crear ahora? (s/n, por defecto s)"
+                if ($crearRp -eq '' -or $crearRp -eq 's') {
+                    Ensure-RestorePoint -Forzar | Out-Null
+                }
+            } else {
+                Write-Host "[OK] Ya existe un Punto de Restauracion creado el dia de hoy." -ForegroundColor DarkGray
             }
-        } else {
-            Write-Host "[OK] Ya existe un Punto de Restauracion creado el dia de hoy." -ForegroundColor DarkGray
         }
     }
 
@@ -659,15 +720,14 @@ function Enable-TweakProfile {
             Write-Host "  [=] Ya estaba activo (omitido): $($item.Nombre)" -ForegroundColor DarkGray
             continue
         }
-        # No ejecutar DISM /ResetBase en lote sin confirmacion especifica porque tarda 20-45 min y es irreversible
-        if ($item.Id -eq 'WPFTweaksDiskCleanup') {
+        if ($item.Id -eq 'WPFTweaksDiskCleanup' -and -not $Force) {
             $confDism = Read-Host "  [!] '$($item.Nombre)' ejecuta DISM /ResetBase (tarda 15-45 min y es irreversible). Ejecutar tambien? (s/n, por defecto n)"
             if ($confDism -ne 's') {
                 Write-Host "  [=] Omitido DISM /ResetBase por seguridad." -ForegroundColor Yellow
                 continue
             }
         }
-        Invoke-Tweak -TweakId $item.Id -NivelKey $NivelKey | Out-Null
+        Invoke-Tweak -TweakId $item.Id -NivelKey $NivelKey -CatalogPath $CatalogPath -StateFilePath $StateFilePath | Out-Null
         if ($item.RequiereReinicio) { $requirioReinicio = $true }
     }
     Write-Host "`n[COMPLETADO] El perfil '$NivelKey' ha sido activado y respaldado." -ForegroundColor Green
@@ -679,60 +739,81 @@ function Enable-TweakProfile {
 function Disable-TweakProfile {
     param(
         [Parameter(Mandatory = $true)]
-        [ValidateSet('Seguros', 'RiesgoMedio', 'RiesgoCritico')]
-        [string]$NivelKey
+        [string]$NivelKey,
+        [string]$CatalogPath = "",
+        [string]$StateFilePath = "",
+        [switch]$Force
     )
 
-    $statusAll = Get-AllTweaksStatus
+    $statusAll = Get-AllTweaksStatus -CatalogPath $CatalogPath -StateFilePath $StateFilePath
+    if (-not $statusAll) { return }
     $nivelObj = $statusAll.Niveles | Where-Object { $_.Key -eq $NivelKey } | Select-Object -First 1
-    if (-not $nivelObj) { return }
+    if (-not $nivelObj) {
+        $validas = ($statusAll.Niveles | Select-Object -ExpandProperty Key) -join ', '
+        throw "La seccion/perfil '$NivelKey' no existe en el catalogo. Secciones disponibles: $validas"
+    }
 
     Write-Host "`n=======================================================================" -ForegroundColor Yellow
     Write-Host "  DESACTIVAR Y REVERTIR PERFIL: $($nivelObj.Titulo)" -ForegroundColor Yellow
     Write-Host "=======================================================================" -ForegroundColor Yellow
 
-    $conf = Read-Host "Confirmas REVERTIR todos los ajustes de '$NivelKey' a su estado original? (s/n)"
-    if ($conf -ne 's') {
-        Write-Host "Operacion cancelada." -ForegroundColor DarkGray
-        return
+    if (-not $Force) {
+        $conf = Read-Host "Confirmas REVERTIR todos los ajustes de '$NivelKey' a su estado original? (s/n)"
+        if ($conf -ne 's') {
+            Write-Host "Operacion cancelada." -ForegroundColor DarkGray
+            return
+        }
     }
 
     Write-Host ""
     foreach ($item in $nivelObj.Items) {
         if ($item.Id -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup')) { continue }
-        Undo-Tweak -TweakId $item.Id | Out-Null
+        Undo-Tweak -TweakId $item.Id -CatalogPath $CatalogPath -StateFilePath $StateFilePath | Out-Null
     }
     Write-Host "`n[COMPLETADO] El perfil '$NivelKey' ha sido desactivado y restaurado." -ForegroundColor Green
 }
 
 function Restore-AllTweakProfiles {
+    param(
+        [string]$CatalogPath = "",
+        [string]$StateFilePath = "",
+        [switch]$Force
+    )
+
     Write-Host "`n=======================================================================" -ForegroundColor Red
-    Write-Host "  RESTAURACION GENERAL: DESACTIVAR TODOS LOS PERFILES (NIVELES 1, 2 Y 3)" -ForegroundColor Yellow
+    Write-Host "  RESTAURACION GENERAL: DESACTIVAR TODOS LOS PERFILES" -ForegroundColor Yellow
     Write-Host "=======================================================================" -ForegroundColor Red
     Write-Host "Esta accion revertira todas las claves de registro, politicas y servicios"
-    Write-Host "modificados por cualquiera de los 3 niveles a sus valores originales."
+    Write-Host "modificados por cualquiera de los perfiles a sus valores originales."
 
-    $conf = Read-Host "`nDeseas revertir TODOS los tweaks ahora? (escribe 's' para confirmar)"
-    if ($conf -ne 's') {
-        Write-Host "Operacion cancelada." -ForegroundColor DarkGray
-        return
+    if (-not $Force) {
+        $conf = Read-Host "`nDeseas revertir TODOS los tweaks ahora? (escribe 's' para confirmar)"
+        if ($conf -ne 's') {
+            Write-Host "Operacion cancelada." -ForegroundColor DarkGray
+            return
+        }
     }
 
-    $statusAll = Get-AllTweaksStatus
+    $statusAll = Get-AllTweaksStatus -CatalogPath $CatalogPath -StateFilePath $StateFilePath
     Write-Host ""
     foreach ($t in $statusAll.Tweaks) {
         if ($t.Id -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup')) { continue }
         if ($t.Activo -or $t.TieneBackup) {
-            Undo-Tweak -TweakId $t.Id | Out-Null
+            Undo-Tweak -TweakId $t.Id -CatalogPath $CatalogPath -StateFilePath $StateFilePath | Out-Null
         }
     }
     Write-Host "`n[OK] Todos los perfiles y ajustes han sido revertidos al estado original." -ForegroundColor Green
 }
 
 function Show-IndividualTweaksMenu {
+    param(
+        [string]$CatalogPath = "",
+        [string]$StateFilePath = ""
+    )
+
     do {
         Clear-Host
-        $statusAll = Get-AllTweaksStatus
+        $statusAll = Get-AllTweaksStatus -CatalogPath $CatalogPath -StateFilePath $StateFilePath
         if (-not $statusAll) { return }
 
         Write-Host "=======================================================================" -ForegroundColor Cyan
@@ -760,7 +841,7 @@ function Show-IndividualTweaksMenu {
             if ($chosen) {
                 Write-Host "`n-----------------------------------------------------------------------" -ForegroundColor DarkGray
                 Write-Host "  Ajuste     : $($chosen.Nombre) ($($chosen.Id))" -ForegroundColor Cyan
-                Write-Host "  Nivel      : $($chosen.NivelKey)" -ForegroundColor White
+                Write-Host "  Seccion    : $($chosen.NivelKey)" -ForegroundColor White
                 Write-Host "  Estado hoy : $($chosen.EstadoTexto)" -ForegroundColor $(if ($chosen.Activo) { 'Green' } else { 'Yellow' })
                 Write-Host "  Descripcion: $($chosen.Descripcion)" -ForegroundColor DarkGray
                 Write-Host "  Advertencia: $($chosen.Advertencia)" -ForegroundColor Yellow
@@ -769,16 +850,16 @@ function Show-IndividualTweaksMenu {
                 if ($chosen.Activo) {
                     $acc = Read-Host "Este ajuste esta ACTIVO. Deseas [D]esactivarlo (Revertir), [R]e-aplicarlo o [C]ancelar? (D/R/C)"
                     if ($acc -match '^[dD]') {
-                        Undo-Tweak -TweakId $chosen.Id
+                        Undo-Tweak -TweakId $chosen.Id -CatalogPath $CatalogPath -StateFilePath $StateFilePath
                         Read-Host "`nPresiona Enter para continuar" | Out-Null
                     } elseif ($acc -match '^[rR]') {
-                        Invoke-Tweak -TweakId $chosen.Id -NivelKey $chosen.NivelKey | Out-Null
+                        Invoke-Tweak -TweakId $chosen.Id -NivelKey $chosen.NivelKey -CatalogPath $CatalogPath -StateFilePath $StateFilePath | Out-Null
                         Read-Host "`nPresiona Enter para continuar" | Out-Null
                     }
                 } else {
                     $acc = Read-Host "Este ajuste esta INACTIVO. Deseas [A]ctivarlo ahora o [C]ancelar? (A/C)"
                     if ($acc -match '^[aA]') {
-                        Invoke-Tweak -TweakId $chosen.Id -NivelKey $chosen.NivelKey | Out-Null
+                        Invoke-Tweak -TweakId $chosen.Id -NivelKey $chosen.NivelKey -CatalogPath $CatalogPath -StateFilePath $StateFilePath | Out-Null
                         Read-Host "`nPresiona Enter para continuar" | Out-Null
                     }
                 }
@@ -788,10 +869,15 @@ function Show-IndividualTweaksMenu {
 }
 
 function Show-TweaksMenu {
+    param(
+        [string]$CatalogPath = "",
+        [string]$StateFilePath = ""
+    )
+
     do {
         Clear-Host
-        $statePath = Get-TweakStateFilePath
-        $statusAll = Get-AllTweaksStatus
+        $statePath = Get-TweakStateFilePath -StateFilePath $StateFilePath
+        $statusAll = Get-AllTweaksStatus -CatalogPath $CatalogPath -StateFilePath $StateFilePath
         if (-not $statusAll) {
             Write-Host "Error cargando el catalogo de tweaks." -ForegroundColor Red
             Read-Host "Presiona Enter para regresar" | Out-Null
@@ -814,75 +900,76 @@ function Show-TweaksMenu {
         }
 
         Write-Host ""
-        Write-Host "  --- ACTIVAR O DESACTIVAR PLANES POR NIVEL ---" -ForegroundColor Cyan
-        Write-Host "  1) Gestionar Perfil NIVEL 1: SEGUROS (12 ajustes esenciales sin riesgo)" -ForegroundColor Green
-        Write-Host "  2) Gestionar Perfil NIVEL 2: RIESGO MEDIO (3 ajustes de telemetria/widgets)" -ForegroundColor Yellow
-        Write-Host "  3) Gestionar Perfil NIVEL 3: RIESGO CRITICO (4 ajustes agresivos)" -ForegroundColor Red
+        $sisNiveles = @($statusAll.Niveles | Where-Object { $_.Key -ne 'Navegadores' })
+        $navNiveles = @($statusAll.Niveles | Where-Object { $_.Key -eq 'Navegadores' })
+        if ($sisNiveles.Count -gt 0) {
+            Write-Host "  --- SUBSECCION SISTEMA (POR NIVEL DE RIESGO) ---" -ForegroundColor Cyan
+            foreach ($niv in $sisNiveles) {
+                Write-Host ("  {0}) Gestionar Perfil {1} ({2} ajustes)" -f $niv.Numero, $niv.Titulo, $niv.Total) -ForegroundColor $niv.Color
+            }
+        }
+        if ($navNiveles.Count -gt 0) {
+            Write-Host "  --- SUBSECCION NAVEGADORES ---" -ForegroundColor Cyan
+            foreach ($niv in $navNiveles) {
+                Write-Host ("  {0}) Gestionar Perfil {1} ({2} ajustes)" -f $niv.Numero, $niv.Titulo, $niv.Total) -ForegroundColor $niv.Color
+            }
+        }
         Write-Host ""
         Write-Host "  --- CONTROL INDIVIDUAL Y RECUPERACION TOTAL ---" -ForegroundColor Cyan
-        Write-Host "  4) Control Granular 1 por 1 (Ver estado de los 19 tweaks y activar/revertir cualquiera)" -ForegroundColor White
-        Write-Host "  5) [BOTON DE REVERSION TOTAL] Desactivar TODOS los perfiles y restaurar valores originales" -ForegroundColor Magenta
-        Write-Host "  6) Consultar Catalogo Completo (Descripciones tecnicas y advertencias)" -ForegroundColor DarkGray
+        Write-Host "  G) Control Granular 1 por 1 (Ver estado de los $($statusAll.Tweaks.Count) tweaks y activar/revertir cualquiera)" -ForegroundColor White
+        Write-Host "  R) [BOTON DE REVERSION TOTAL] Desactivar TODOS los perfiles y restaurar valores originales" -ForegroundColor Magenta
+        Write-Host "  C) Consultar Catalogo Completo (Descripciones tecnicas y advertencias)" -ForegroundColor DarkGray
         Write-Host "  0) Volver al menu principal de SysVanguard" -ForegroundColor Red
         Write-Host ""
 
-        $op = (Read-Host "Selecciona una opcion (1-6, 0 para volver)").Trim()
+        $op = (Read-Host "Selecciona una opcion (1-$($statusAll.Niveles.Count), G, R, C, 0 para volver)").Trim().ToUpper()
 
-        switch ($op) {
-            { $_ -in @("1", "2", "3") } {
-                $idx = [int]$op - 1
-                $nivSel = $statusAll.Niveles[$idx]
-                Write-Host "`n=== $($nivSel.Titulo) ===" -ForegroundColor $nivSel.Color
-                Write-Host "Estado actual detectado: [$($nivSel.EstadoPerfil)]" -ForegroundColor White
-                Write-Host ""
-                foreach ($it in $nivSel.Items) {
-                    $stIcon = if ($it.Completo) { "[ACTIVO]  " } elseif ($it.Parcial) { "[PARCIAL] " } else { "[INACTIVO]" }
-                    $stClr  = if ($it.Completo) { 'Green' } elseif ($it.Parcial) { 'Yellow' } else { 'DarkGray' }
-                    Write-Host "  $stIcon $($it.Nombre)" -ForegroundColor $stClr
-                }
-                Write-Host ""
-                Write-Host "Que accion deseas realizar sobre el perfil '$($nivSel.Key)'?" -ForegroundColor Cyan
-                Write-Host "  [A] ACTIVAR el perfil completo (con respaldo previo de valores originales)" -ForegroundColor Green
-                Write-Host "  [D] DESACTIVAR y REVERTIR el perfil completo a su estado original" -ForegroundColor Yellow
-                Write-Host "  [C] Cancelar y volver" -ForegroundColor DarkGray
-                $accionNivel = (Read-Host "Elige (A/D/C)").Trim().ToUpper()
+        $numSel = 0
+        if ([int]::TryParse($op, [ref]$numSel) -and $numSel -ge 1 -and $numSel -le $statusAll.Niveles.Count) {
+            $nivSel = $statusAll.Niveles[$numSel - 1]
+            Write-Host "`n=== $($nivSel.Titulo) ===" -ForegroundColor $nivSel.Color
+            Write-Host "Estado actual detectado: [$($nivSel.EstadoPerfil)]" -ForegroundColor White
+            Write-Host ""
+            foreach ($it in $nivSel.Items) {
+                $stIcon = if ($it.Completo) { "[ACTIVO]  " } elseif ($it.Parcial) { "[PARCIAL] " } else { "[INACTIVO]" }
+                $stClr  = if ($it.Completo) { 'Green' } elseif ($it.Parcial) { 'Yellow' } else { 'DarkGray' }
+                Write-Host "  $stIcon $($it.Nombre)" -ForegroundColor $stClr
+            }
+            Write-Host ""
+            Write-Host "Que accion deseas realizar sobre el perfil '$($nivSel.Key)'?" -ForegroundColor Cyan
+            Write-Host "  [A] ACTIVAR el perfil completo (con respaldo previo de valores originales)" -ForegroundColor Green
+            Write-Host "  [D] DESACTIVAR y REVERTIR el perfil completo a su estado original" -ForegroundColor Yellow
+            Write-Host "  [C] Cancelar y volver" -ForegroundColor DarkGray
+            $accionNivel = (Read-Host "Elige (A/D/C)").Trim().ToUpper()
 
-                if ($accionNivel -eq 'A') {
-                    Enable-TweakProfile -NivelKey $nivSel.Key
-                    Read-Host "`nPresiona Enter para continuar..." | Out-Null
-                } elseif ($accionNivel -eq 'D') {
-                    Disable-TweakProfile -NivelKey $nivSel.Key
-                    Read-Host "`nPresiona Enter para continuar..." | Out-Null
-                }
-            }
-            "4" {
-                Show-IndividualTweaksMenu
-            }
-            "5" {
-                Restore-AllTweakProfiles
+            if ($accionNivel -eq 'A') {
+                Enable-TweakProfile -NivelKey $nivSel.Key -CatalogPath $CatalogPath -StateFilePath $StateFilePath
+                Read-Host "`nPresiona Enter para continuar..." | Out-Null
+            } elseif ($accionNivel -eq 'D') {
+                Disable-TweakProfile -NivelKey $nivSel.Key -CatalogPath $CatalogPath -StateFilePath $StateFilePath
                 Read-Host "`nPresiona Enter para continuar..." | Out-Null
             }
-            "6" {
-                Clear-Host
-                $cat = Get-TweakCatalog
-                if ($cat) {
-                    Write-Host "=== CATALOGO DETALLADO DE TWEAKS (SOLO LECTURA) ===" -ForegroundColor Cyan
-                    foreach ($niv in $statusAll.Niveles) {
-                        Write-Host "`n--- $($niv.Titulo) ---" -ForegroundColor $niv.Color
-                        foreach ($it in $niv.Items) {
-                            Write-Host "  * [$($it.EstadoTexto)] $($it.Nombre)" -ForegroundColor $niv.Color
-                            Write-Host "    Descripcion: $($it.Descripcion)" -ForegroundColor Gray
-                            Write-Host "    Advertencia: $($it.Advertencia)" -ForegroundColor DarkGray
-                        }
-                    }
+        } elseif ($op -eq 'G') {
+            Show-IndividualTweaksMenu -CatalogPath $CatalogPath -StateFilePath $StateFilePath
+        } elseif ($op -eq 'R') {
+            Restore-AllTweakProfiles -CatalogPath $CatalogPath -StateFilePath $StateFilePath
+            Read-Host "`nPresiona Enter para continuar..." | Out-Null
+        } elseif ($op -eq 'C') {
+            Clear-Host
+            Write-Host "=== CATALOGO DETALLADO DE TWEAKS (SOLO LECTURA) ===" -ForegroundColor Cyan
+            foreach ($niv in $statusAll.Niveles) {
+                Write-Host "`n--- $($niv.Titulo) ---" -ForegroundColor $niv.Color
+                foreach ($it in $niv.Items) {
+                    Write-Host "  * [$($it.EstadoTexto)] $($it.Nombre)" -ForegroundColor $niv.Color
+                    Write-Host "    Descripcion: $($it.Descripcion)" -ForegroundColor Gray
+                    Write-Host "    Advertencia: $($it.Advertencia)" -ForegroundColor DarkGray
                 }
-                Read-Host "`nPresiona Enter para continuar..." | Out-Null
             }
-            "0" {
-                return
-            }
+            Read-Host "`nPresiona Enter para continuar..." | Out-Null
+        } elseif ($op -eq '0') {
+            return
         }
     } while ($op -ne "0")
 }
 
-Export-ModuleMember -Function Get-TweakCatalog, Get-TweakStateFilePath, Get-AllTweaksStatus, Test-SingleTweakActive, Invoke-Tweak, Undo-Tweak, Enable-TweakProfile, Disable-TweakProfile, Restore-AllTweakProfiles, Show-TweaksMenu
+Export-ModuleMember -Function Get-TweakCatalog, Get-TweakSectionNames, Get-TweakStateFilePath, Get-TweakSavedState, Save-TweakSavedState, Get-AllTweaksStatus, Test-SingleTweakActive, Invoke-Tweak, Undo-Tweak, Enable-TweakProfile, Disable-TweakProfile, Restore-AllTweakProfiles, Show-TweaksMenu

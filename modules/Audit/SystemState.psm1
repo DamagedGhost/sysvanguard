@@ -341,4 +341,4 @@ function Get-CriticalEvents {
     return $grouped
 }
 
-Export-ModuleMember -Function Get-SystemState, Get-NetworkAndHostsAudit, Get-ProgramInventory, Get-CriticalEvents
+Export-ModuleMember -Function Get-SystemState, Test-SystemRebootPending, Get-NetworkAndHostsAudit, Get-ProgramInventory, Get-CriticalEvents

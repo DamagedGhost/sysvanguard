@@ -1,4 +1,4 @@
-﻿{
+{
     "_metadata":  {
                       "proyecto":  "SysVanguard",
                       "descripcion":  "Catálogo de optimizaciones y ajustes (tweaks) clasificados por nivel de impacto y riesgo técnico para Windows.",
@@ -7,7 +7,33 @@
                       "repositorio_original":  "https://github.com/ChrisTitusTech/winutil",
                       "licencia":  "MIT License",
                       "documentacion_original":  "https://winutil.christitus.com",
-                      "nota_uso":  "No ejecutar de forma indiscriminada. En entornos de soporte o clientes cotidianos, aplicar únicamente la sección \u0027Seguros\u0027. Las secciones \u0027RiesgoMedio\u0027 y \u0027RiesgoCritico\u0027 requieren evaluación previa del caso de uso."
+                      "nota_uso":  "No ejecutar de forma indiscriminada. En entornos de soporte o clientes cotidianos, aplicar únicamente la sección \u0027Seguros\u0027. Las secciones \u0027RiesgoMedio\u0027 y \u0027RiesgoCritico\u0027 requieren evaluación previa del caso de uso.",
+                      "secciones":  {
+                                        "Seguros":  {
+                                                        "titulo":  "SEGUROS (Esenciales / Cero Riesgo)",
+                                                        "subtitulo":  "Ajustes de sistema recomendados para cualquier cliente.",
+                                                        "color":  "Green",
+                                                        "color_hex":  "#7EE787"
+                                                    },
+                                        "Navegadores":  {
+                                                            "titulo":  "NAVEGADORES (Privacidad y Debloat GPO)",
+                                                            "subtitulo":  "Politicas oficiales para limpiar telemetria, compras e IA en Edge y Brave.",
+                                                            "color":  "Cyan",
+                                                            "color_hex":  "#58A6FF"
+                                                        },
+                                        "RiesgoMedio":  {
+                                                            "titulo":  "RIESGO MEDIO (Avanzados / Telemetria)",
+                                                            "subtitulo":  "Pueden mostrar avisos de organizacion u ocultar el panel de Widgets.",
+                                                            "color":  "Yellow",
+                                                            "color_hex":  "#D29922"
+                                                        },
+                                        "RiesgoCritico":  {
+                                                              "titulo":  "RIESGO CRITICO (Agresivos / Precaucion)",
+                                                              "subtitulo":  "Pueden afectar apps en 2do plano, Microsoft Store o limpieza DISM.",
+                                                              "color":  "Red",
+                                                              "color_hex":  "#F85149"
+                                                          }
+                                    }
                   },
     "Seguros":  {
                     "WPFTweaksEndTaskOnTaskbar":  {
@@ -123,237 +149,6 @@
                                                                       ],
                                                      "requiere_reinicio":  false
                                                  },
-                    "WPFTweaksEdgeDebloat":  {
-                                                 "nombre":  "Desactivar funciones innecesarias y telemetría en Microsoft Edge",
-                                                 "descripcion":  "Aplica directivas oficiales (GPO) para desactivar el asistente de compras, promociones internas, servicios de crédito/billetera, widgets laterales y recopilación de datos diagnósticos en Edge, haciendo el navegador más rápido y limpio.",
-                                                 "categoria_riesgo":  "Seguro",
-                                                 "advertencia_riesgo":  "Ninguna. No rompe la navegación ni extensiones instaladas.",
-                                                 "fuente_original":  {
-                                                                         "id":  "WPFTweaksEdgeDebloat",
-                                                                         "autor":  "Chris Titus Tech (WinUtil)",
-                                                                         "link":  "https://winutil.christitus.com/code-reference/tweaks/advanced-tweaks/edgedebloat"
-                                                                     },
-                                                 "registry":  [
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\EdgeUpdate",
-                                                                      "Name":  "CreateDesktopShortcutDefault",
-                                                                      "Value":  "0",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "PersonalizationReportingEnabled",
-                                                                      "Value":  "0",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge\\ExtensionInstallBlocklist",
-                                                                      "Name":  "1",
-                                                                      "Value":  "ofefcgjbeghpigppfmkologfjadafddi",
-                                                                      "Type":  "String",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "ShowRecommendationsEnabled",
-                                                                      "Value":  "0",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "HideFirstRunExperience",
-                                                                      "Value":  "1",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "UserFeedbackAllowed",
-                                                                      "Value":  "0",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "ConfigureDoNotTrack",
-                                                                      "Value":  "1",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "AlternateErrorPagesEnabled",
-                                                                      "Value":  "0",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "EdgeCollectionsEnabled",
-                                                                      "Value":  "0",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "EdgeShoppingAssistantEnabled",
-                                                                      "Value":  "0",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "MicrosoftEdgeInsiderPromotionEnabled",
-                                                                      "Value":  "0",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "ShowMicrosoftRewards",
-                                                                      "Value":  "0",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "WebWidgetAllowed",
-                                                                      "Value":  "0",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "DiagnosticData",
-                                                                      "Value":  "0",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "EdgeAssetDeliveryServiceEnabled",
-                                                                      "Value":  "0",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "WalletDonationEnabled",
-                                                                      "Value":  "0",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  },
-                                                                  {
-                                                                      "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
-                                                                      "Name":  "DefaultBrowserSettingsCampaignEnabled",
-                                                                      "Value":  "0",
-                                                                      "Type":  "DWord",
-                                                                      "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                  }
-                                                              ],
-                                                 "requiere_reinicio":  false
-                                             },
-                    "WPFTweaksBraveDebloat":  {
-                                                  "nombre":  "Desactivar funciones innecesarias en Brave Browser",
-                                                  "descripcion":  "Desactiva mediante políticas oficiales la cartera de criptomonedas (Brave Wallet), Brave Rewards, anuncios patrocinados, chat de IA Leo y telemetría en el navegador Brave.",
-                                                  "categoria_riesgo":  "Seguro",
-                                                  "advertencia_riesgo":  "Ninguna. Si el usuario utiliza activamente las funciones cripto de Brave, no debería aplicarse.",
-                                                  "fuente_original":  {
-                                                                          "id":  "WPFTweaksBraveDebloat",
-                                                                          "autor":  "Chris Titus Tech (WinUtil)",
-                                                                          "link":  "https://winutil.christitus.com/code-reference/tweaks/advanced-tweaks/bravedebloat"
-                                                                      },
-                                                  "registry":  [
-                                                                   {
-                                                                       "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
-                                                                       "Name":  "BraveRewardsDisabled",
-                                                                       "Value":  "1",
-                                                                       "Type":  "DWord",
-                                                                       "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                   },
-                                                                   {
-                                                                       "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
-                                                                       "Name":  "BraveWalletDisabled",
-                                                                       "Value":  "1",
-                                                                       "Type":  "DWord",
-                                                                       "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                   },
-                                                                   {
-                                                                       "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
-                                                                       "Name":  "BraveVPNDisabled",
-                                                                       "Value":  "1",
-                                                                       "Type":  "DWord",
-                                                                       "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                   },
-                                                                   {
-                                                                       "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
-                                                                       "Name":  "BraveAIChatEnabled",
-                                                                       "Value":  "0",
-                                                                       "Type":  "DWord",
-                                                                       "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                   },
-                                                                   {
-                                                                       "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
-                                                                       "Name":  "BraveStatsPingEnabled",
-                                                                       "Value":  "0",
-                                                                       "Type":  "DWord",
-                                                                       "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                   },
-                                                                   {
-                                                                       "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
-                                                                       "Name":  "BraveNewsDisabled",
-                                                                       "Value":  "1",
-                                                                       "Type":  "DWord",
-                                                                       "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                   },
-                                                                   {
-                                                                       "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
-                                                                       "Name":  "BraveTalkDisabled",
-                                                                       "Value":  "1",
-                                                                       "Type":  "DWord",
-                                                                       "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                   },
-                                                                   {
-                                                                       "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
-                                                                       "Name":  "TorDisabled",
-                                                                       "Value":  "1",
-                                                                       "Type":  "DWord",
-                                                                       "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                   },
-                                                                   {
-                                                                       "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
-                                                                       "Name":  "BraveP3AEnabled",
-                                                                       "Value":  "0",
-                                                                       "Type":  "DWord",
-                                                                       "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                   },
-                                                                   {
-                                                                       "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
-                                                                       "Name":  "UrlKeyedAnonymizedDataCollectionEnabled",
-                                                                       "Value":  "0",
-                                                                       "Type":  "DWord",
-                                                                       "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                   },
-                                                                   {
-                                                                       "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
-                                                                       "Name":  "SafeBrowsingExtendedReportingEnabled",
-                                                                       "Value":  "0",
-                                                                       "Type":  "DWord",
-                                                                       "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                   },
-                                                                   {
-                                                                       "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
-                                                                       "Name":  "MetricsReportingEnabled",
-                                                                       "Value":  "0",
-                                                                       "Type":  "DWord",
-                                                                       "OriginalValue":  "\u003cRemoveEntry\u003e"
-                                                                   }
-                                                               ],
-                                                  "requiere_reinicio":  false
-                                              },
                     "WPFToggleBingSearch":  {
                                                 "nombre":  "Desactivar búsqueda web de Bing en el menú Inicio",
                                                 "descripcion":  "Fuerza a que las búsquedas del menú Inicio se limiten a programas y archivos locales del equipo, eliminando el retraso de consultar internet y evitando mostrar noticias o publicidad de Bing.",
@@ -468,6 +263,239 @@
                                                 "requiere_reinicio":  true
                                             }
                 },
+    "Navegadores":  {
+                        "WPFTweaksEdgeDebloat":  {
+                                                     "nombre":  "Desactivar funciones innecesarias y telemetría en Microsoft Edge",
+                                                     "descripcion":  "Aplica directivas oficiales (GPO) para desactivar el asistente de compras, promociones internas, servicios de crédito/billetera, widgets laterales y recopilación de datos diagnósticos en Edge, haciendo el navegador más rápido y limpio.",
+                                                     "categoria_riesgo":  "Navegadores",
+                                                     "advertencia_riesgo":  "Ninguna. No rompe la navegación ni extensiones instaladas.",
+                                                     "fuente_original":  {
+                                                                             "id":  "WPFTweaksEdgeDebloat",
+                                                                             "autor":  "Chris Titus Tech (WinUtil)",
+                                                                             "link":  "https://winutil.christitus.com/code-reference/tweaks/advanced-tweaks/edgedebloat"
+                                                                         },
+                                                     "registry":  [
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\EdgeUpdate",
+                                                                          "Name":  "CreateDesktopShortcutDefault",
+                                                                          "Value":  "0",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "PersonalizationReportingEnabled",
+                                                                          "Value":  "0",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge\\ExtensionInstallBlocklist",
+                                                                          "Name":  "1",
+                                                                          "Value":  "ofefcgjbeghpigppfmkologfjadafddi",
+                                                                          "Type":  "String",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "ShowRecommendationsEnabled",
+                                                                          "Value":  "0",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "HideFirstRunExperience",
+                                                                          "Value":  "1",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "UserFeedbackAllowed",
+                                                                          "Value":  "0",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "ConfigureDoNotTrack",
+                                                                          "Value":  "1",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "AlternateErrorPagesEnabled",
+                                                                          "Value":  "0",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "EdgeCollectionsEnabled",
+                                                                          "Value":  "0",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "EdgeShoppingAssistantEnabled",
+                                                                          "Value":  "0",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "MicrosoftEdgeInsiderPromotionEnabled",
+                                                                          "Value":  "0",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "ShowMicrosoftRewards",
+                                                                          "Value":  "0",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "WebWidgetAllowed",
+                                                                          "Value":  "0",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "DiagnosticData",
+                                                                          "Value":  "0",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "EdgeAssetDeliveryServiceEnabled",
+                                                                          "Value":  "0",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "WalletDonationEnabled",
+                                                                          "Value":  "0",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      },
+                                                                      {
+                                                                          "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+                                                                          "Name":  "DefaultBrowserSettingsCampaignEnabled",
+                                                                          "Value":  "0",
+                                                                          "Type":  "DWord",
+                                                                          "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                      }
+                                                                  ],
+                                                     "requiere_reinicio":  false
+                                                 },
+                        "WPFTweaksBraveDebloat":  {
+                                                      "nombre":  "Desactivar funciones innecesarias en Brave Browser",
+                                                      "descripcion":  "Desactiva mediante políticas oficiales la cartera de criptomonedas (Brave Wallet), Brave Rewards, anuncios patrocinados, chat de IA Leo y telemetría en el navegador Brave.",
+                                                      "categoria_riesgo":  "Navegadores",
+                                                      "advertencia_riesgo":  "Ninguna. Si el usuario utiliza activamente las funciones cripto de Brave, no debería aplicarse.",
+                                                      "fuente_original":  {
+                                                                              "id":  "WPFTweaksBraveDebloat",
+                                                                              "autor":  "Chris Titus Tech (WinUtil)",
+                                                                              "link":  "https://winutil.christitus.com/code-reference/tweaks/advanced-tweaks/bravedebloat"
+                                                                          },
+                                                      "registry":  [
+                                                                       {
+                                                                           "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
+                                                                           "Name":  "BraveRewardsDisabled",
+                                                                           "Value":  "1",
+                                                                           "Type":  "DWord",
+                                                                           "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                       },
+                                                                       {
+                                                                           "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
+                                                                           "Name":  "BraveWalletDisabled",
+                                                                           "Value":  "1",
+                                                                           "Type":  "DWord",
+                                                                           "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                       },
+                                                                       {
+                                                                           "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
+                                                                           "Name":  "BraveVPNDisabled",
+                                                                           "Value":  "1",
+                                                                           "Type":  "DWord",
+                                                                           "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                       },
+                                                                       {
+                                                                           "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
+                                                                           "Name":  "BraveAIChatEnabled",
+                                                                           "Value":  "0",
+                                                                           "Type":  "DWord",
+                                                                           "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                       },
+                                                                       {
+                                                                           "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
+                                                                           "Name":  "BraveStatsPingEnabled",
+                                                                           "Value":  "0",
+                                                                           "Type":  "DWord",
+                                                                           "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                       },
+                                                                       {
+                                                                           "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
+                                                                           "Name":  "BraveNewsDisabled",
+                                                                           "Value":  "1",
+                                                                           "Type":  "DWord",
+                                                                           "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                       },
+                                                                       {
+                                                                           "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
+                                                                           "Name":  "BraveTalkDisabled",
+                                                                           "Value":  "1",
+                                                                           "Type":  "DWord",
+                                                                           "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                       },
+                                                                       {
+                                                                           "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
+                                                                           "Name":  "TorDisabled",
+                                                                           "Value":  "1",
+                                                                           "Type":  "DWord",
+                                                                           "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                       },
+                                                                       {
+                                                                           "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
+                                                                           "Name":  "BraveP3AEnabled",
+                                                                           "Value":  "0",
+                                                                           "Type":  "DWord",
+                                                                           "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                       },
+                                                                       {
+                                                                           "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
+                                                                           "Name":  "UrlKeyedAnonymizedDataCollectionEnabled",
+                                                                           "Value":  "0",
+                                                                           "Type":  "DWord",
+                                                                           "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                       },
+                                                                       {
+                                                                           "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
+                                                                           "Name":  "SafeBrowsingExtendedReportingEnabled",
+                                                                           "Value":  "0",
+                                                                           "Type":  "DWord",
+                                                                           "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                       },
+                                                                       {
+                                                                           "Path":  "HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave",
+                                                                           "Name":  "MetricsReportingEnabled",
+                                                                           "Value":  "0",
+                                                                           "Type":  "DWord",
+                                                                           "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                       }
+                                                                   ],
+                                                      "requiere_reinicio":  false
+                                                  }
+                    },
     "RiesgoMedio":  {
                         "WPFTweaksTelemetry":  {
                                                    "nombre":  "Desactivar telemetría y diagnóstico de Windows",

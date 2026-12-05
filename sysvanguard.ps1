@@ -17,7 +17,6 @@ param(
     [switch]$Gui
 )
 
-$ScriptVersion = "0.9.0"
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
@@ -26,6 +25,7 @@ $coreModule = Join-Path $root "modules\Core\Storage.psm1"
 if (Test-Path -LiteralPath $coreModule) {
     Import-Module $coreModule -Force -WarningAction SilentlyContinue
 }
+$ScriptVersion = if (Get-Command Get-SysVanguardVersion -ErrorAction SilentlyContinue) { Get-SysVanguardVersion } else { "0.0.0" }
 Get-ChildItem "$root\modules\*.psm1" -Recurse | Where-Object { $_.FullName -ne $coreModule } | ForEach-Object {
     Import-Module $_.FullName -Force -WarningAction SilentlyContinue
 }
@@ -303,60 +303,70 @@ if ($PresetName) {
     }
 }
 
-# ---------- Menu Principal Unificado por Etapa de Trabajo ----------
-function Show-MainMenu {
+# ---------- Vistas de Consola alineadas a las 5 Secciones ----------
+function Show-PanelConsole {
+    Clear-Host
+    $histPath    = Get-DefaultHistoryPath
+    $history     = @(Get-HistoryEntries $histPath)
+    $entradas    = @($history | Where-Object { $_.PSObject.Properties['Etiqueta'] -and $_.Etiqueta -like 'Entrada*' })
+    $tweakStatus = Get-AllTweaksStatus
+    $activosTot  = if ($tweakStatus) { @($tweakStatus.Tweaks | Where-Object Activo).Count } else { 0 }
+    $totalTweaks = if ($tweakStatus) { $tweakStatus.Tweaks.Count } else { 0 }
+    $rbInfo      = if (Get-Command Test-SystemRebootPending -ErrorAction SilentlyContinue) { Test-SystemRebootPending } else { @{ Pendiente = $false; Detalle = "No consultado" } }
+    $wingetOk    = (Get-Command Test-WingetAvailable -ErrorAction SilentlyContinue) -and (Test-WingetAvailable)
+
+    Write-Host "=======================================================================" -ForegroundColor Cyan
+    Write-Host "  01 // PANEL - ESTADO GENERAL DEL EQUIPO (SOLO LECTURA)" -ForegroundColor Yellow
+    Write-Host "=======================================================================" -ForegroundColor Cyan
+    Write-Host "  Equipo / Usuario    : $env:COMPUTERNAME ($env:USERNAME) | v$ScriptVersion" -ForegroundColor White
+    if ($entradas.Count -gt 0) {
+        $fEnt = $entradas[-1].Fecha
+        try { $fEnt = ([datetime]$entradas[-1].Fecha).ToString('dd/MM/yyyy HH:mm') } catch {}
+        Write-Host "  Linea base Entrada  : [OK] Registrada ($fEnt)" -ForegroundColor Green
+    } else {
+        Write-Host "  Linea base Entrada  : [PENDIENTE] Sin medicion Entrada registrada" -ForegroundColor Yellow
+    }
+    Write-Host "  Corridas historial  : $($history.Count) corrida(s) ($histPath)" -ForegroundColor White
+    Write-Host ("  Tweaks activos      : {0} de {1}" -f $activosTot, $totalTweaks) -ForegroundColor $(if ($activosTot -gt 0) { 'Cyan' } else { 'DarkGray' })
+    Write-Host "  Reinicio pendiente  : $($rbInfo.Detalle)" -ForegroundColor $(if ($rbInfo.Pendiente) { 'Yellow' } else { 'Green' })
+    Write-Host "  WinGet disponible   : $(if ($wingetOk) { 'SI (listo)' } else { 'NO DETECTADO' })" -ForegroundColor $(if ($wingetOk) { 'Green' } else { 'Red' })
+    Write-Host "=======================================================================" -ForegroundColor Cyan
+    Write-Host "`nPresione Enter para regresar al menu principal..." -ForegroundColor DarkGray
+    Read-Host | Out-Null
+}
+
+function Show-DiagnosticoConsoleMenu {
     do {
-        Show-SysVanguardBanner
-        Write-Host "  --- FLUJOS DE AUDITORIA POR ETAPA DE TRABAJO ---" -ForegroundColor Cyan
-        Write-Host "  1) [ENTRADA]   Auditoria Inicial de Recepcion (Antes del Mantenimiento)" -ForegroundColor Green
-        Write-Host "                 Punto Restauracion + Hardware/SMART + Red/Hosts + Arranque + AV/Defender + Benchmark (60s)" -ForegroundColor DarkGray
-        Write-Host "  2) [SALIDA]    Auditoria Final de Entrega (Despues del Mantenimiento)" -ForegroundColor Green
-        Write-Host "                 Hardware/SMART + Red/Hosts + Arranque + AV + Estado + Benchmark (60s) -> Compara vs. Entrada" -ForegroundColor DarkGray
-        Write-Host "  3) [RAPIDO]    Chequeo Express de Salud (~10 seg, sin esperas)" -ForegroundColor White
-        Write-Host "                 Hardware/SMART + Red/Hosts + Arranque + AV + Estado (Sin scan Defender ni Benchmark)" -ForegroundColor DarkGray
-        Write-Host "  4) [REPOSO]    Solo Benchmark Pasivo Stand-by (60s / 120s / 180s)" -ForegroundColor White
-        Write-Host "                 Mide CPU, RAM, Temperatura y Procesos en 2do plano y compara con el historial" -ForegroundColor DarkGray
-        Write-Host "  5) [A MEDIDA]  Sondeo Personalizado (Selector interactivo con casillas [X])" -ForegroundColor Yellow
-        Write-Host "                 Activa o desactiva cada modulo, duracion de benchmark y etiqueta manualmente" -ForegroundColor DarkGray
-        Write-Host ""
-        $tweakStatus = Get-AllTweaksStatus
-        $resumenTweaks = "Sin perfiles activos"
-        if ($tweakStatus) {
-            $activosTotales = @($tweakStatus.Tweaks | Where-Object Activo).Count
-            if ($activosTotales -gt 0) {
-                $nivelesActivos = @($tweakStatus.Niveles | Where-Object { $_.Activos -gt 0 } | ForEach-Object { "$($_.Key): $($_.Activos)/$($_.Total)" }) -join ' | '
-                $resumenTweaks = "$activosTotales tweaks activos ($nivelesActivos)"
-            }
-        }
-
-        Write-Host "  --- HISTORIAL, PERFILES, SOFTWARE E INTERFAZ GRAFICA ---" -ForegroundColor Cyan
-        Write-Host "  6) [HISTORIAL] Ver Comparativa Estadistica y Corridas Registradas en este Equipo" -ForegroundColor White
-        Write-Host "  7) [PERFILES]  Gestor de Tweaks Reversibles (3 Niveles: Activar / Desactivar / Revertir)" -ForegroundColor Yellow
-        Write-Host "                 Estado detectado hoy: $resumenTweaks" -ForegroundColor DarkGray
-        Write-Host "  8) [WINGET]    Instalador de Software Esencial y Herramientas Verificadas" -ForegroundColor Cyan
-        Write-Host "  9) [GUI]       Abrir Ventana Grafica Interactiva (WPF Modo Oscuro + 4 Pestanas)" -ForegroundColor Magenta
-        Write-Host "  0) Salir" -ForegroundColor Red
+        Clear-Host
+        Write-Host "=======================================================================" -ForegroundColor Cyan
+        Write-Host "  02 // DIAGNOSTICO - PRESETS CANONICOS Y SONDEO A MEDIDA" -ForegroundColor Yellow
+        Write-Host "=======================================================================" -ForegroundColor Cyan
+        Write-Host "  1) [ENTRADA]     Auditoria inicial de recepcion + Benchmark (60s)" -ForegroundColor Green
+        Write-Host "  2) [SALIDA]      Auditoria final de entrega + Benchmark (60s)" -ForegroundColor Green
+        Write-Host "  3) [RAPIDO]      Chequeo Express de salud (~10s, sin Defender/Benchmark)" -ForegroundColor White
+        Write-Host "  4) [SOLO REPOSO] Benchmark pasivo Stand-by (60s / 120s / 180s)" -ForegroundColor White
+        Write-Host "  5) [A MEDIDA]    Selector interactivo modulo por modulo" -ForegroundColor Yellow
+        Write-Host "  0) Volver al menu principal" -ForegroundColor Red
         Write-Host ""
 
-        $opcion = (Read-Host "Selecciona una opcion (1-9, 0 para salir)").Trim()
-
-        switch ($opcion) {
+        $opDiag = (Read-Host "Selecciona flujo (1-5, 0 para volver)").Trim()
+        switch ($opDiag) {
             "1" {
                 $p = $presets['Entrada']
                 Invoke-AuditWorkflow -Pasos $p.Pasos -Etiqueta $p.Etiqueta -DuracionBenchmark 60 -ModoRestauracion "Preguntar"
-                Write-Host "`nPresione Enter para regresar al menu principal..." -ForegroundColor DarkGray
+                Write-Host "`nPresione Enter para continuar..." -ForegroundColor DarkGray
                 Read-Host | Out-Null
             }
             "2" {
                 $p = $presets['Salida']
                 Invoke-AuditWorkflow -Pasos $p.Pasos -Etiqueta $p.Etiqueta -DuracionBenchmark 60 -ModoRestauracion "Omitir"
-                Write-Host "`nPresione Enter para regresar al menu principal..." -ForegroundColor DarkGray
+                Write-Host "`nPresione Enter para continuar..." -ForegroundColor DarkGray
                 Read-Host | Out-Null
             }
             "3" {
                 $p = $presets['Rapido']
                 Invoke-AuditWorkflow -Pasos $p.Pasos -Etiqueta $p.Etiqueta -DuracionBenchmark 0 -ModoRestauracion "Omitir"
-                Write-Host "`nPresione Enter para regresar al menu principal..." -ForegroundColor DarkGray
+                Write-Host "`nPresione Enter para continuar..." -ForegroundColor DarkGray
                 Read-Host | Out-Null
             }
             "4" {
@@ -380,53 +390,104 @@ function Show-MainMenu {
                 elseif ($selEtq -eq '3') { $etqBm = "Salida (Despues)" }
 
                 Invoke-AuditWorkflow -Pasos @('Benchmark') -Etiqueta $etqBm -DuracionBenchmark $segundos -ModoRestauracion "Omitir"
-                Write-Host "`nPresione Enter para regresar al menu principal..." -ForegroundColor DarkGray
+                Write-Host "`nPresione Enter para continuar..." -ForegroundColor DarkGray
                 Read-Host | Out-Null
             }
             "5" {
                 Show-CustomSelector
-                Write-Host "`nPresione Enter para regresar al menu principal..." -ForegroundColor DarkGray
+                Write-Host "`nPresione Enter para continuar..." -ForegroundColor DarkGray
                 Read-Host | Out-Null
             }
-            "6" {
-                Clear-Host
-                $histPath = Get-DefaultHistoryPath
-                $history = @(Get-HistoryEntries $histPath)
-                Write-Host "=======================================================================" -ForegroundColor Cyan
-                Write-Host "  HISTORIAL Y COMPARATIVA ESTADISTICA - $env:COMPUTERNAME" -ForegroundColor Yellow
-                Write-Host "  Archivo: $histPath" -ForegroundColor DarkGray
-                Write-Host "=======================================================================" -ForegroundColor Cyan
+            "0" { return }
+        }
+    } while ($true)
+}
 
-                if ($history.Count -eq 0) {
-                    Write-Host "`nAun no hay corridas registradas en este equipo." -ForegroundColor Yellow
-                } else {
-                    $tablaHist = @($history | Select-Object -Last 10 | ForEach-Object {
-                        $fFmt = $_.Fecha
-                        try { $fFmt = ([datetime]$_.Fecha).ToString('dd/MM/yyyy HH:mm') } catch {}
-                        [PSCustomObject]@{
-                            Fecha      = $fFmt
-                            Etapa      = if ($_.PSObject.Properties['Etiqueta'] -and $_.Etiqueta) { $_.Etiqueta } else { "General" }
-                            CPU_Reposo = if ($null -ne $_.CpuReposoPromedio) { "$($_.CpuReposoPromedio)%" } else { "-" }
-                            RAM_Uso    = if ($null -ne $_.RamUsoGB) { "$($_.RamUsoGB) GB ($($_.RamUsoPctPromedio)%)" } else { "-" }
-                            Procesos   = if ($null -ne $_.ProcesosPromedio) { $_.ProcesosPromedio } else { "-" }
-                            DiscoLibre = if ($null -ne $_.EspacioLibreC_GB) { "$($_.EspacioLibreC_GB) GB" } else { "-" }
-                            SinFirma   = if ($null -ne $_.ItemsSospechosos) { $_.ItemsSospechosos } else { "-" }
-                            Amenazas   = if ($null -ne $_.AmenazasDefender) { $_.AmenazasDefender } else { "-" }
-                        }
-                    })
-                    $tablaHist | Format-Table -AutoSize | Out-Host
-                    Show-ConsoleComparison $histPath
-                }
-                Write-Host "`nPresione Enter para regresar al menu principal..." -ForegroundColor DarkGray
-                Read-Host | Out-Null
+function Show-ArchivoConsoleMenu {
+    Clear-Host
+    $histPath = Get-DefaultHistoryPath
+    $history = @(Get-HistoryEntries $histPath)
+    Write-Host "=======================================================================" -ForegroundColor Cyan
+    Write-Host "  05 // ARCHIVO - HISTORIAL Y COMPARATIVA ANTES VS. AHORA ($env:COMPUTERNAME)" -ForegroundColor Yellow
+    Write-Host "  Archivo: $histPath" -ForegroundColor DarkGray
+    Write-Host "=======================================================================" -ForegroundColor Cyan
+
+    if ($history.Count -eq 0) {
+        Write-Host "`nAun no hay corridas registradas en este equipo." -ForegroundColor Yellow
+    } else {
+        $tablaHist = @($history | Select-Object -Last 10 | ForEach-Object {
+            $fFmt = $_.Fecha
+            try { $fFmt = ([datetime]$_.Fecha).ToString('dd/MM/yyyy HH:mm') } catch {}
+            [PSCustomObject]@{
+                Fecha      = $fFmt
+                Etapa      = if ($_.PSObject.Properties['Etiqueta'] -and $_.Etiqueta) { $_.Etiqueta } else { "General" }
+                CPU_Reposo = if ($null -ne $_.CpuReposoPromedio) { "$($_.CpuReposoPromedio)%" } else { "-" }
+                RAM_Uso    = if ($null -ne $_.RamUsoGB) { "$($_.RamUsoGB) GB ($($_.RamUsoPctPromedio)%)" } else { "-" }
+                Procesos   = if ($null -ne $_.ProcesosPromedio) { $_.ProcesosPromedio } else { "-" }
+                DiscoLibre = if ($null -ne $_.EspacioLibreC_GB) { "$($_.EspacioLibreC_GB) GB" } else { "-" }
+                SinFirma   = if ($null -ne $_.ItemsSospechosos) { $_.ItemsSospechosos } else { "-" }
+                Amenazas   = if ($null -ne $_.AmenazasDefender) { $_.AmenazasDefender } else { "-" }
             }
-            "7" {
-                Show-TweaksMenu
+        })
+        $tablaHist | Format-Table -AutoSize | Out-Host
+        Show-ConsoleComparison $histPath
+    }
+
+    $desktopDir = [Environment]::GetFolderPath('Desktop')
+    if (-not $desktopDir -or -not (Test-Path -LiteralPath $desktopDir)) { $desktopDir = Join-Path $env:USERPROFILE 'Desktop' }
+    $reportes = if (Test-Path -LiteralPath $desktopDir) {
+        @(Get-ChildItem -LiteralPath $desktopDir -Filter 'sysvanguard-*.html' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 5)
+    } else { @() }
+
+    if ($reportes.Count -gt 0) {
+        Write-Host "`n  Reportes HTML recientes en Escritorio:" -ForegroundColor Cyan
+        for ($i = 0; $i -lt $reportes.Count; $i++) {
+            Write-Host ("    {0}) {1} ({2})" -f ($i + 1), $reportes[$i].Name, $reportes[$i].LastWriteTime.ToString('dd/MM HH:mm')) -ForegroundColor White
+        }
+        $selRep = (Read-Host "`nEscribe numero (1-$($reportes.Count)) para abrir un reporte en el navegador, o Enter para volver").Trim()
+        $rNum = 0
+        if ([int]::TryParse($selRep, [ref]$rNum) -and $rNum -ge 1 -and $rNum -le $reportes.Count) {
+            Start-Process -FilePath $reportes[$rNum - 1].FullName
+        }
+    } else {
+        Write-Host "`nPresione Enter para regresar al menu principal..." -ForegroundColor DarkGray
+        Read-Host | Out-Null
+    }
+}
+
+# ---------- Menu Principal Unificado en 5 Secciones ----------
+function Show-MainMenu {
+    do {
+        Show-SysVanguardBanner
+        $tweakStatus = Get-AllTweaksStatus
+        $resumenTweaks = "Sin perfiles activos"
+        if ($tweakStatus) {
+            $activosTotales = @($tweakStatus.Tweaks | Where-Object Activo).Count
+            if ($activosTotales -gt 0) {
+                $nivelesActivos = @($tweakStatus.Niveles | Where-Object { $_.Activos -gt 0 } | ForEach-Object { "$($_.Key): $($_.Activos)/$($_.Total)" }) -join ' | '
+                $resumenTweaks = "$activosTotales tweaks activos ($nivelesActivos)"
             }
-            "8" {
-                Show-SoftwareMenu
-            }
-            "9" {
+        }
+
+        Write-Host "  --- SECCIONES DE SYSVANGUARD (MODELO UNIFICADO CLI / GUI) ---" -ForegroundColor Cyan
+        Write-Host "  1) 01 // PANEL        Estado general del equipo, linea base, reinicio y WinGet" -ForegroundColor White
+        Write-Host "  2) 02 // DIAGNOSTICO  Presets Entrada / Salida / Rapido / Solo reposo + A medida" -ForegroundColor Green
+        Write-Host "  3) 03 // AJUSTES      Subsecciones Sistema y Navegadores ($resumenTweaks)" -ForegroundColor Yellow
+        Write-Host "  4) 04 // SOFTWARE     Kits y catalogo WinGet con estado instalado" -ForegroundColor Cyan
+        Write-Host "  5) 05 // ARCHIVO      Historial, comparativa Antes/Ahora y reportes anteriores" -ForegroundColor White
+        Write-Host "  G) [GUI]              Abrir Ventana Grafica Interactiva (WPF - 5 secciones)" -ForegroundColor Magenta
+        Write-Host "  0) Salir" -ForegroundColor Red
+        Write-Host ""
+
+        $opcion = (Read-Host "Selecciona una seccion (1-5, G para GUI, 0 para salir)").Trim().ToUpper()
+
+        switch ($opcion) {
+            "1" { Show-PanelConsole }
+            "2" { Show-DiagnosticoConsoleMenu }
+            "3" { Show-TweaksMenu }
+            "4" { Show-SoftwareMenu }
+            "5" { Show-ArchivoConsoleMenu }
+            "G" {
                 Write-Host "`nAbriendo ventana grafica de SysVanguard (cierrala para regresar al menu de consola)..." -ForegroundColor Magenta
                 Show-SysVanguardGui -ScriptVersion $ScriptVersion
             }

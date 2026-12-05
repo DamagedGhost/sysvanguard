@@ -112,4 +112,18 @@ function ConvertTo-XmlSafe {
     return [System.Security.SecurityElement]::Escape([string]$Value)
 }
 
-Export-ModuleMember -Function Test-SysVanguardAdmin, Test-SysVanguardDataDirSecure, Protect-SysVanguardDataDir, Get-SysVanguardDataDir, ConvertTo-SafeHtml, ConvertTo-XmlSafe
+function Get-SysVanguardVersion {
+    $rootDir = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+    $versionPath = Join-Path $rootDir 'config\version.psd1'
+    if (Test-Path -LiteralPath $versionPath) {
+        try {
+            $data = Import-PowerShellDataFile -LiteralPath $versionPath -ErrorAction Stop
+            if ($data -and $data.ContainsKey('Version') -and $data['Version']) {
+                return [string]$data['Version']
+            }
+        } catch {}
+    }
+    return '0.0.0'
+}
+
+Export-ModuleMember -Function Test-SysVanguardAdmin, Test-SysVanguardDataDirSecure, Protect-SysVanguardDataDir, Get-SysVanguardDataDir, ConvertTo-SafeHtml, ConvertTo-XmlSafe, Get-SysVanguardVersion
