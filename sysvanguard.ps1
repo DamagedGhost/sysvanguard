@@ -494,7 +494,7 @@ function Show-MainMenu {
                 Show-SysVanguardGui -ScriptVersion $ScriptVersion
             }
             "0" {
-                Write-Host "`nSaliendo de SysVanguard. Que tenga un buen dia." -ForegroundColor Green
+                Write-Host "`nSysVanguard offline. Goodbye." -ForegroundColor Cyan
                 break
             }
             default {

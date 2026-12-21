@@ -39,12 +39,12 @@ Cuando usas el comando de arriba, la consola muestra una sola línea de resumen 
 
 Al abrirse, SysVanguard **adopta automáticamente el tema actual de tu Windows (Claro u Oscuro)**, y desde la esquina superior derecha puedes cambiar entre **Claro** y **Oscuro** cuando quieras.
 
-Está organizado en **5 pestañas claras**:
+Está organizado en **5 pestañas limpias** y un menú superior unificado **`Opciones ▾`**:
 
-1. **`01 PANEL`** — Vista rápida del estado actual: nombre del equipo, si ya tienes una medición inicial (*Entrada*), cuántos ajustes tienes activos, si Windows pide reinicio y si WinGet está listo.
-2. **`02 DIAGNÓSTICO`** — Revisa salud de discos (SMART), errores de drivers, tiempos de arranque, pantallazos azules recientes, programas que inician solos, red/hosts, antivirus y consumo real en reposo (sin estresar ni calentar el PC). Al terminar, genera un informe HTML limpio listo para leer o guardar en PDF (`Ctrl + P`).
-3. **`03 AJUSTES`** — Mejoras útiles de privacidad, rendimiento y limpieza de navegadores (Edge y Brave). Cada ajuste explica qué hace, avisa si pide reinicio `(R)` y guarda un respaldo automático para que puedas **deshacer uno por uno o revertir todo con un clic**.
-4. **`04 SOFTWARE`** — Catálogo curado y categorizado con cerca de **70 aplicaciones verificadas en Microsoft WinGet**, buscador instantáneo, filtro por categoría y **Kits rápidos**:
+1. **`Panel`** — Vista rápida del estado actual: nombre del equipo, si ya tienes una medición inicial (*Entrada*), cuántos ajustes tienes activos, si Windows pide reinicio y si WinGet está listo.
+2. **`Diagnóstico`** — Revisa salud de discos (SMART), errores de drivers, tiempos de arranque, pantallazos azules recientes, programas que inician solos, red/hosts, antivirus y consumo real en reposo (sin estresar ni calentar el PC). Al terminar, genera un **informe HTML estándar al estilo nativo de Windows** (limpio, separado por secciones y listo para guardar en PDF con `Ctrl + P`).
+3. **`Ajustes`** — Mejoras útiles de privacidad, rendimiento y limpieza de navegadores (Edge y Brave). Cada ajuste explica qué hace, avisa si pide reinicio `(R)` y guarda un respaldo automático para que puedas **deshacer uno por uno o revertir todo con un clic**.
+4. **`Software`** — Catálogo curado y categorizado con **70 aplicaciones verificadas en Microsoft WinGet**, cada una con su **icono visual**, buscador instantáneo, filtro por categoría y **Kits rápidos**:
    - *Navegadores (Firefox / Gecko)*: Zen Browser, Firefox, LibreWolf, Floorp, Tor Browser.
    - *Navegadores (Chromium)*: Brave, Chrome, Ungoogled Chromium, Vivaldi.
    - *Compresión y Utilidades*: 7-Zip, WinRAR, NanaZip, PeaZip, Everything, PowerToys, QuickLook, LocalSend, Notepad++, SumatraPDF, ShareX.
@@ -52,7 +52,7 @@ Está organizado en **5 pestañas claras**:
    - *Programación, Runtimes y Cloud*: Git, GitHub CLI, VS Code, Windows Terminal, Starship, Node.js LTS, Python, Java (Temurin / Oracle), Go, Rust, .NET 8, AWS CLI, Docker Desktop, Postman, DBeaver.
    - *Gaming, Comunicación y Alternativas Ligeras*: Steam, Epic Games, Playnite, Discord, Vesktop, Spotify, Spotube, OBS Studio.
    - *Multimedia, Seguridad y Red*: VLC, LibreOffice, GIMP 3, Audacity, Bitwarden, KeePassXC, Tailscale, qBittorrent.
-5. **`05 ARCHIVO`** — Compara el estado *Antes vs. Ahora* del equipo, muestra el historial de diagnósticos, abre las carpetas locales de SysVanguard y permite desinstalarlo por completo.
+5. **`Historial`** — Compara el estado *Antes vs. Ahora* del equipo y muestra el registro de los últimos diagnósticos.
 
 ---
 
@@ -60,7 +60,7 @@ Está organizado en **5 pestañas claras**:
 
 Uno de los mayores problemas en Windows son los programas que dejan basura escondida. **SysVanguard no instala servicios en segundo plano, no se agrega al inicio automático de Windows, no crea tareas programadas y no ensucia el Registro con claves propias.**
 
-Todo lo que utiliza vive únicamente en tres lugares fáciles de ubicar (puedes abrirlos desde **`01 PANEL` → Ubicación de Archivos** o desde **`05 ARCHIVO`**):
+Todo lo que utiliza vive únicamente en tres lugares fáciles de ubicar desde el menú superior **`Opciones ▾`**:
 
 1. **Carpeta del programa**: `C:\Program Files\SysVanguard`
 2. **Carpeta de datos locales**: `C:\ProgramData\SondeoPC` *(guarda `historial.json` para las comparativas y `tweaks_state.json` para poder revertir ajustes a como estaban antes)*.
@@ -69,7 +69,7 @@ Todo lo que utiliza vive únicamente en tres lugares fáciles de ubicar (puedes 
 ### Borrar todo sin dejar rastro
 Cuando terminas de atender el PC de un cliente (o ya no necesitas la herramienta), tienes dos formas de eliminarla al 100%:
 
-- **Desde el programa**: ve a **`05 ARCHIVO`** y pulsa **`Borrar SysVanguard sin Rastro`** (te preguntará si antes quieres revertir ajustes activos o conservar los informes HTML del Escritorio).
+- **Desde el programa**: abre el menú superior **`Opciones ▾`** y pulsa **`Desinstalar SysVanguard sin rastro...`** (te preguntará si antes quieres revertir ajustes activos o conservar los informes HTML del Escritorio).
 - **Desde PowerShell (como Administrador)**:
   ```powershell
   # Elimina el programa y su carpeta de datos locales
@@ -87,11 +87,11 @@ Si entregas reportes a clientes, puedes editar [`config/branding.psd1`](config/b
 
 ```powershell
 @{
-    NombreServicio = 'SysVanguard - Soporte y Mantenimiento Tecnico'
-    Subtitulo      = 'Informe Tecnico de Diagnostico, Seguridad y Rendimiento'
+    NombreServicio = 'SysVanguard - Informe de Diagnostico del Sistema'
+    Subtitulo      = 'Estado de hardware, seguridad, inicio y rendimiento en Windows'
     Contacto       = 'soporte@tudominio.com | +56 9 0000 0000'
-    NotaPie        = 'Documento generado de forma automatizada. Para guardar como PDF presione Ctrl + P en su navegador.'
-    Tema           = 'Archivo'   # 'Archivo' (claro para entrega/PDF) o 'Ghost' (oscuro)
+    NotaPie        = 'Informe generado automaticamente. Para guardar como PDF presione Ctrl + P en su navegador.'
+    Tema           = 'Estandar'  # Estilo limpio estandar de Windows
     TemaGui        = 'Sistema'   # Inicia siempre con el tema predeterminado de Windows (Claro u Oscuro)
 }
 ```

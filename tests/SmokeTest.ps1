@@ -105,7 +105,8 @@ $exit2B = Resolve-WingetExitCode -ExitCode -1978335189 -Action 'install'
 $exit61 = Resolve-WingetExitCode -ExitCode -1978335135 -Action 'install'
 $exitUp = Resolve-WingetExitCode -ExitCode -1978335189 -Action 'upgrade'
 $exitUn = Resolve-WingetExitCode -ExitCode -1978335212 -Action 'uninstall'
-if (-not ($exit0.Exito -and $exit2B.Exito -and $exit61.Exito -and $exitUp.Exito -and -not $exitUn.Exito)) {
+$exit7D = Resolve-WingetExitCode -ExitCode -1978335107 -Action 'uninstall'
+if (-not ($exit0.Exito -and $exit2B.Exito -and $exit61.Exito -and $exitUp.Exito -and -not $exitUn.Exito -and -not $exit7D.Exito -and $exit7D.Mensaje -match 'ambito de usuario')) {
     throw "Fallo la interpretacion de codigos de salida de WinGet."
 }
 
@@ -174,8 +175,8 @@ try {
     if ($repHtml -notmatch '@media print') {
         throw "Falta hoja de estilos @media print en New-HtmlReport."
     }
-    if ($repHtml -match 'TELEMETRIA Y DIAGNOSTICO DE SISTEMA') {
-        throw "El tema Archivo por defecto no debe incluir texto de ambientacion."
+    if ($repHtml -match 'Georgia|Bahnschrift|TELEMETRIA Y DIAGNOSTICO DE SISTEMA|repeating-linear-gradient') {
+        throw "El reporte HTML estandar aun contiene fuentes o elementos de la estetica antigua (Georgia/Bahnschrift/scanlines)."
     }
     if ($repHtml -match '<th>\*</th>') {
         throw "La tabla de hosts aun genera encabezado '*'."
@@ -184,19 +185,12 @@ try {
     $idxWarn = $repHtml.IndexOf("verdict-card warn")
     $idxOk   = $repHtml.IndexOf("verdict-card ok")
     if ($idxFail -lt 0 -or $idxWarn -lt 0 -or $idxOk -lt 0 -or -not ($idxFail -lt $idxWarn -and $idxWarn -lt $idxOk)) {
-        throw "01 // VEREDICTO no ordeno las tarjetas por severidad (fail -> warn -> ok)."
+        throw "Resumen de estado no ordeno las tarjetas por severidad (fail -> warn -> ok)."
     }
-    $repGhostPath = New-HtmlReport $mockData $tmpHist $appVersion -NoOpen -Tema 'Ghost'
-    $repGhostHtml = Get-Content -LiteralPath $repGhostPath -Raw -Encoding UTF8
-    Remove-Item -LiteralPath $repGhostPath -Force -ErrorAction SilentlyContinue
-    if ($repGhostHtml -notmatch 'class="ambient-log"') {
-        throw "El tema Ghost debe incluir cabecera de ambientacion."
-    }
-    $segChar = [string][char]0x25AE
     $reqTokens = @(
-        'id="sec-veredicto"', 'INTEGRIDAD DISM', 'verdict-grid', 'nav-rail', '<table class="dt">',
-        '<details class="long-table">', 'beforeprint', 'repeating-linear-gradient', 'prefers-reduced-motion', $segChar,
-        '--bg: #F6F7F9', 'html[data-theme="Archivo"] body { background-image: none; }',
+        'id="sec-veredicto"', 'INTEGRIDAD DISM', 'verdict-grid', 'nav-rail', '<table class="dt">', 'class="sys-meta"',
+        '<details class="long-table">', 'beforeprint', 'prefers-reduced-motion', 'meter-track',
+        '--bg: #FFFFFF', 'data-theme="Estandar"',
         'Baja (1)', 'Severa (5)', 'Activa / Detectada (1)', 'class="row-warn"', 'class="row-fail"',
         'Items con alerta o sin firma (1)', '<th>Entrada</th>', 'Redirecciones a IPs externas: 1',
         '<tr><th>Indicador</th><th>Valor</th><th>Estado</th></tr>',
@@ -207,7 +201,7 @@ try {
             throw "Falta elemento estructural '$reqToken' en el reporte HTML."
         }
     }
-    Write-Host "[PASS] 4. Reporte HTML estructurado validado (Archivo limpio + VEREDICTO ordenado/DISM + Defender/Persistencia/Hosts/Sistema + anti-XSS)." -ForegroundColor Green
+    Write-Host "[PASS] 4. Reporte HTML estandar de Windows validado (sin fuentes legacy + tabla sys-meta + Resumen ordenado/DISM + anti-XSS)." -ForegroundColor Green
 } finally {
     Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
 }
@@ -221,11 +215,16 @@ try {
     }
     $savedData = Import-PowerShellDataFile -LiteralPath $tmpBrand
     $savedRaw  = Get-Content -LiteralPath $tmpBrand -Raw -Encoding UTF8
-    if ($savedData.TemaGui -ne 'Claro' -or $savedData.Tema -ne 'Archivo' -or $savedRaw -notmatch '# Personaliza estos datos') {
-        throw "Save-GuiThemePreference no preservo Tema='Archivo' o los comentarios de branding.psd1."
+    if ($savedData.TemaGui -ne 'Claro' -or $savedData.Tema -ne 'Estandar' -or $savedRaw -notmatch '# Personaliza estos datos') {
+        throw "Save-GuiThemePreference no preservo Tema='Estandar' o los comentarios de branding.psd1."
     }
 } finally {
     Remove-Item -LiteralPath $tmpBrand -Force -ErrorAction SilentlyContinue
+}
+
+$xamlRawCheck = Get-Content -LiteralPath (Join-Path $root "modules\UI\MainWindow.xaml") -Raw -Encoding UTF8
+if ($xamlRawCheck -match 'Georgia|Bahnschrift') {
+    throw "MainWindow.xaml aun contiene referencias a fuentes antiguas (Georgia/Bahnschrift)."
 }
 
 $rs = [RunspaceFactory]::CreateRunspace()
@@ -235,22 +234,32 @@ $rs.Open()
 $ps = [PowerShell]::Create()
 $ps.Runspace = $rs
 [void]$ps.AddScript({
-    param($XamlFile, $GuiModuleFile)
+    param($XamlFile, $GuiModuleFile, $IconsModuleFile, $SoftwarePkgs)
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+    Import-Module $IconsModuleFile -Force -WarningAction SilentlyContinue
     Import-Module $GuiModuleFile -Force -WarningAction SilentlyContinue
     [xml]$doc = Get-Content -LiteralPath $XamlFile -Raw -Encoding UTF8
     $win = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $doc))
     $requiredControls = @(
-        'CmbTemaGui',
+        'CmbTemaGui', 'BtnHerramientas', 'MenuHerramientas',
+        'MenuAbrirReportes', 'MenuAbrirCarpetaReportes', 'MenuAbrirCarpetaApp', 'MenuAbrirCarpetaDatos', 'MenuUbicacionArchivos', 'MenuEliminarSinRastro',
         'BtnTabPanel', 'BtnTabSondeo', 'BtnTabTweaks', 'BtnTabSoftware', 'BtnTabComparativa',
-        'ViewPanel', 'TxtPanelEquipo', 'TxtPanelEntrada', 'TxtPanelCorridas', 'TxtPanelTweaks', 'TxtPanelReinicio', 'TxtPanelWinget', 'BtnPanelUbicacion',
+        'ViewPanel', 'TxtPanelEquipo', 'TxtPanelEntrada', 'TxtPanelCorridas', 'TxtPanelTweaks', 'TxtPanelReinicio', 'TxtPanelWinget',
         'BtnSubAjustesTodo', 'BtnSubAjustesSistema', 'BtnSubAjustesNavegadores',
         'PanelTweakQuickButtons', 'PanelTweaksCol1', 'PanelTweaksCol2',
         'TxtBuscarSoftware', 'CmbCategoriaSoftware', 'PanelSoftwareKits', 'BtnInstalarSoftware', 'BtnActualizarSoftware', 'BtnDesinstalarSoftware',
-        'GridComparativa', 'GridHistorial', 'TxtEmptyComparativa', 'TxtEmptyHistorial', 'BtnAbrirReportes', 'BtnAbrirCarpetaApp', 'BtnAbrirCarpetaDatos', 'BtnEliminarSinRastro', 'PrgBusy', 'BtnCancelarTarea', 'TxtStatusMeta'
+        'GridComparativa', 'GridHistorial', 'TxtEmptyComparativa', 'TxtEmptyHistorial', 'PrgBusy', 'BtnCancelarTarea', 'TxtStatusMeta', 'OverlayGoodbye'
     )
     foreach ($ctrl in $requiredControls) {
         if (-not $win.FindName($ctrl)) { throw "Control XAML faltante: $ctrl" }
+    }
+    foreach ($removedCtrl in @('BtnIrDiagnostico', 'BtnIrAjustes', 'BtnIrSoftware', 'BtnIrArchivo', 'BtnPanelUbicacion', 'BtnEliminarSinRastro')) {
+        if ($win.FindName($removedCtrl)) { throw "Control obsoleto aun presente fuera del menu unificado: $removedCtrl" }
+    }
+
+    foreach ($sp in $SoftwarePkgs) {
+        $badge = New-SoftwareIconBadge -PackageId $sp.id -Category $sp.categoria
+        if (-not $badge) { throw "No se genero icono para $($sp.id)" }
     }
 
     $winDefTheme = Get-WindowsDefaultGuiTheme
@@ -271,13 +280,9 @@ $ps.Runspace = $rs
     if (-not [object]::ReferenceEquals($bgRef, $win.Resources['bg']) -or $bgRef.Color.ToString() -ne '#FFF4F6F8') {
         throw "Set-GuiTheme 'Claro' reemplazo el SolidColorBrush o no aplico #F4F6F8 (actual: $($bgRef.Color))."
     }
-    [void](Set-GuiTheme -Window $win -ThemeName 'Ghost')
-    if (-not [object]::ReferenceEquals($bgRef, $win.Resources['bg']) -or $bgRef.Color.ToString() -ne '#FF1B1A17') {
-        throw "Set-GuiTheme 'Ghost' reemplazo el SolidColorBrush o no aplico #1B1A17 (actual: $($bgRef.Color))."
-    }
 
-    return "MainWindow.xaml instanciado OK ($($win.Width)x$($win.Height), $($requiredControls.Count) controles + 3 temas en vivo verificados)"
-}).AddArgument((Join-Path $root "modules\UI\MainWindow.xaml")).AddArgument((Join-Path $root "modules\UI\Gui.psm1"))
+    return "MainWindow.xaml instanciado OK ($($win.Width)x$($win.Height), $($requiredControls.Count) controles, $(@($SoftwarePkgs).Count) iconos vectoriales y temas Claro/Oscuro verificados)"
+}).AddArgument((Join-Path $root "modules\UI\MainWindow.xaml")).AddArgument((Join-Path $root "modules\UI\Gui.psm1")).AddArgument((Join-Path $root "modules\UI\Icons.psm1")).AddArgument($software.Paquetes)
 $xamlMsg = $ps.Invoke()
 if ($ps.Streams.Error.Count -gt 0) { throw $ps.Streams.Error[0].Exception }
 $rs.Close()

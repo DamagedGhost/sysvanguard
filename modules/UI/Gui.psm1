@@ -1,12 +1,10 @@
 ﻿<#
     Gui.psm1
     Controlador de la Interfaz Grafica Nativa (WPF) de SysVanguard.
-    Carga la definicion declarativa desde 'modules/UI/MainWindow.xaml' y orquesta de forma
-    asincrona (Runspace + DispatcherTimer) las 4 vistas:
-      1. Sondeo y Benchmark
-      2. Tweaks y Perfiles Reversibles (con aviso de reinicio requerido)
-      3. Instalador de Software Esencial (WinGet)
-      4. Comparativa Antes/Ahora e Historial (con DataGrid en modo oscuro nativo)
+    - Inicia siempre con el tema predeterminado actual de Windows (Claro u Oscuro) y permite cambiar en vivo.
+    - Unifica utilidades, carpetas locales y desinstalacion sin rastro en el menu superior 'Opciones'.
+    - Muestra iconos vectoriales accesibles por aplicacion y errores detallados reales en operaciones WinGet.
+    - Despliega mensaje de despedida 'SysVanguard offline. Goodbye.' al cerrar.
 #>
 
 if (-not (Get-Command ConvertTo-XmlSafe -ErrorAction SilentlyContinue)) {
@@ -20,6 +18,13 @@ if (-not (Get-Command Get-ReportBranding -ErrorAction SilentlyContinue)) {
     $repModule = Join-Path (Split-Path -Parent $PSScriptRoot) "Report\Report.psm1"
     if (Test-Path -LiteralPath $repModule) {
         Import-Module $repModule -Force -WarningAction SilentlyContinue
+    }
+}
+
+if (-not (Get-Command New-SoftwareIconBadge -ErrorAction SilentlyContinue)) {
+    $iconsModule = Join-Path $PSScriptRoot "Icons.psm1"
+    if (Test-Path -LiteralPath $iconsModule) {
+        Import-Module $iconsModule -Force -WarningAction SilentlyContinue
     }
 }
 
@@ -57,6 +62,32 @@ function Set-GuiTheme {
     }
 
     $palettes = @{
+        Claro = [ordered]@{
+            bg     = '#F4F6F8'
+            panel  = '#FFFFFF'
+            panel2 = '#EEF2F6'
+            line   = '#D8DEE6'
+            ink    = '#111827'
+            inkDim = '#5B6472'
+            gold   = '#0F6CBD'
+            ok     = '#107C10'
+            warn   = '#9D5D00'
+            bad    = '#C42B1C'
+            info   = '#005FB8'
+        }
+        Oscuro = [ordered]@{
+            bg     = '#141619'
+            panel  = '#1C2026'
+            panel2 = '#252A32'
+            line   = '#323842'
+            ink    = '#F3F4F6'
+            inkDim = '#9CA3AF'
+            gold   = '#3B82F6'
+            ok     = '#34D399'
+            warn   = '#F59E0B'
+            bad    = '#F87171'
+            info   = '#60A5FA'
+        }
         Ghost = [ordered]@{
             bg     = '#1B1A17'
             panel  = '#24221E'
@@ -69,32 +100,6 @@ function Set-GuiTheme {
             warn   = '#D1A24A'
             bad    = '#C4553B'
             info   = '#7F9AA0'
-        }
-        Oscuro = [ordered]@{
-            bg     = '#141619'
-            panel  = '#161B22'
-            panel2 = '#21262D'
-            line   = '#30363D'
-            ink    = '#E6EDF3'
-            inkDim = '#8B949E'
-            gold   = '#58A6FF'
-            ok     = '#7EE787'
-            warn   = '#D29922'
-            bad    = '#F85149'
-            info   = '#388BFD'
-        }
-        Claro = [ordered]@{
-            bg     = '#F4F6F8'
-            panel  = '#FFFFFF'
-            panel2 = '#EAEEF2'
-            line   = '#D0D7DE'
-            ink    = '#1F2328'
-            inkDim = '#57606A'
-            gold   = '#0969DA'
-            ok     = '#1A7F37'
-            warn   = '#8C5E00'
-            bad    = '#CF222E'
-            info   = '#0550AE'
         }
     }
 
@@ -154,7 +159,6 @@ function Show-SysVanguardGui {
         return
     }
 
-    # WPF requiere hilo STA. Si se invoco desde un host MTA, relanzar de forma segura con -File
     if ([System.Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') {
         Write-Host "Iniciando ventana WPF en hilo STA..." -ForegroundColor Cyan
         $entryScript = Join-Path $rootDir "sysvanguard.ps1"
@@ -168,14 +172,15 @@ function Show-SysVanguardGui {
     $reader = New-Object System.Xml.XmlNodeReader $xaml
     $window = [Windows.Markup.XamlReader]::Load($reader)
 
-    $window.Title = "SysVanguard v$ScriptVersion - Suite Tecnica Windows (GUI)"
+    $window.Title = "SysVanguard v$ScriptVersion"
     $TxtVersionBadge = $window.FindName("TxtVersionBadge")
     $TxtMachineInfo  = $window.FindName("TxtMachineInfo")
     $TxtStatusMeta   = $window.FindName("TxtStatusMeta")
     $CmbTemaGui      = $window.FindName("CmbTemaGui")
+    $OverlayGoodbye  = $window.FindName("OverlayGoodbye")
     if ($TxtVersionBadge) { $TxtVersionBadge.Text = "v$ScriptVersion" }
-    if ($TxtMachineInfo)  { $TxtMachineInfo.Text  = "EQUIPO: $env:COMPUTERNAME" }
-    if ($TxtStatusMeta)   { $TxtStatusMeta.Text   = "$env:COMPUTERNAME // v$ScriptVersion" }
+    if ($TxtMachineInfo)  { $TxtMachineInfo.Text  = "Equipo: $env:COMPUTERNAME" }
+    if ($TxtStatusMeta)   { $TxtStatusMeta.Text   = "$env:COMPUTERNAME · v$ScriptVersion" }
 
     # Inicia siempre con el tema predeterminado actual de Windows (Claro u Oscuro)
     $script:SuppressThemeEvent = $true
@@ -185,6 +190,16 @@ function Show-SysVanguardGui {
         $CmbTemaGui.SelectedIndex = if ($appliedTheme -eq 'Oscuro') { 1 } else { 0 }
     }
     $script:SuppressThemeEvent = $false
+
+    # Menu unificado Opciones / Herramientas
+    $BtnHerramientas          = $window.FindName("BtnHerramientas")
+    $MenuHerramientas         = $window.FindName("MenuHerramientas")
+    $MenuAbrirReportes        = $window.FindName("MenuAbrirReportes")
+    $MenuAbrirCarpetaReportes = $window.FindName("MenuAbrirCarpetaReportes")
+    $MenuAbrirCarpetaApp      = $window.FindName("MenuAbrirCarpetaApp")
+    $MenuAbrirCarpetaDatos    = $window.FindName("MenuAbrirCarpetaDatos")
+    $MenuUbicacionArchivos    = $window.FindName("MenuUbicacionArchivos")
+    $MenuEliminarSinRastro    = $window.FindName("MenuEliminarSinRastro")
 
     # Pestanas y Vistas
     $BtnTabPanel       = $window.FindName("BtnTabPanel")
@@ -199,7 +214,7 @@ function Show-SysVanguardGui {
     $ViewSoftware      = $window.FindName("ViewSoftware")
     $ViewComparativa   = $window.FindName("ViewComparativa")
 
-    # Vista 01: Panel (Solo Lectura)
+    # Vista 1: Panel General
     $BtnRefrescarPanel   = $window.FindName("BtnRefrescarPanel")
     $TxtPanelEquipo      = $window.FindName("TxtPanelEquipo")
     $TxtPanelEquipoSub   = $window.FindName("TxtPanelEquipoSub")
@@ -213,18 +228,14 @@ function Show-SysVanguardGui {
     $TxtPanelReinicioSub = $window.FindName("TxtPanelReinicioSub")
     $TxtPanelWinget      = $window.FindName("TxtPanelWinget")
     $TxtPanelWingetSub   = $window.FindName("TxtPanelWingetSub")
-    $BtnIrDiagnostico    = $window.FindName("BtnIrDiagnostico")
-    $BtnIrAjustes        = $window.FindName("BtnIrAjustes")
-    $BtnIrSoftware       = $window.FindName("BtnIrSoftware")
-    $BtnIrArchivo        = $window.FindName("BtnIrArchivo")
-    $BtnPanelUbicacion   = $window.FindName("BtnPanelUbicacion")
 
-    $TxtProfileSummary = $window.FindName("TxtProfileSummary")
+    $TxtProfileSummary = $window.FindName("TxtStatusProfile")
+    if (-not $TxtProfileSummary) { $TxtProfileSummary = $window.FindName("TxtProfileSummary") }
     $TxtStatusBar      = $window.FindName("TxtStatusBar")
     $PrgBusy           = $window.FindName("PrgBusy")
     $BtnCancelarTarea  = $window.FindName("BtnCancelarTarea")
 
-    # Vista 1: Sondeo
+    # Vista 2: Diagnostico
     $BtnPresetEntrada  = $window.FindName("BtnPresetEntrada")
     $BtnPresetSalida   = $window.FindName("BtnPresetSalida")
     $BtnPresetRapido   = $window.FindName("BtnPresetRapido")
@@ -241,54 +252,48 @@ function Show-SysVanguardGui {
     $BtnEjecutarSondeo = $window.FindName("BtnEjecutarSondeo")
     $TxtLogSondeo      = $window.FindName("TxtLogSondeo")
 
-    # Vista 2: Tweaks
+    # Vista 3: Ajustes
     $BtnSubAjustesTodo        = $window.FindName("BtnSubAjustesTodo")
     $BtnSubAjustesSistema     = $window.FindName("BtnSubAjustesSistema")
     $BtnSubAjustesNavegadores = $window.FindName("BtnSubAjustesNavegadores")
     $PanelTweakQuickButtons   = $window.FindName("PanelTweakQuickButtons")
-    $PanelTweaksCol1        = $window.FindName("PanelTweaksCol1")
-    $PanelTweaksCol2        = $window.FindName("PanelTweaksCol2")
-    $BtnSelActivos          = $window.FindName("BtnSelActivos")
-    $BtnSelNinguno          = $window.FindName("BtnSelNinguno")
-    $BtnRefrescarTweaks     = $window.FindName("BtnRefrescarTweaks")
-    $BtnAplicarTweaks       = $window.FindName("BtnAplicarTweaks")
-    $BtnRevertirTweaks      = $window.FindName("BtnRevertirTweaks")
-    $BtnRevertirTodo        = $window.FindName("BtnRevertirTodo")
-    $TxtTweaksHint          = $window.FindName("TxtTweaksHint")
+    $PanelTweaksCol1          = $window.FindName("PanelTweaksCol1")
+    $PanelTweaksCol2          = $window.FindName("PanelTweaksCol2")
+    $BtnSelActivos            = $window.FindName("BtnSelActivos")
+    $BtnSelNinguno            = $window.FindName("BtnSelNinguno")
+    $BtnRefrescarTweaks       = $window.FindName("BtnRefrescarTweaks")
+    $BtnAplicarTweaks         = $window.FindName("BtnAplicarTweaks")
+    $BtnRevertirTweaks        = $window.FindName("BtnRevertirTweaks")
+    $BtnRevertirTodo          = $window.FindName("BtnRevertirTodo")
+    $TxtTweaksHint            = $window.FindName("TxtTweaksHint")
 
-    # Vista 3: Software (WinGet)
-    $TxtBuscarSoftware     = $window.FindName("TxtBuscarSoftware")
-    $CmbCategoriaSoftware  = $window.FindName("CmbCategoriaSoftware")
-    $PanelSoftwareKits     = $window.FindName("PanelSoftwareKits")
-    $PanelSoftwareCol1     = $window.FindName("PanelSoftwareCol1")
-    $PanelSoftwareCol2     = $window.FindName("PanelSoftwareCol2")
-    $BtnSwSelNinguno       = $window.FindName("BtnSwSelNinguno")
-    $BtnRefrescarSoftware  = $window.FindName("BtnRefrescarSoftware")
-    $BtnInstalarSoftware   = $window.FindName("BtnInstalarSoftware")
-    $BtnActualizarSoftware = $window.FindName("BtnActualizarSoftware")
-    $BtnDesinstalarSoftware= $window.FindName("BtnDesinstalarSoftware")
-    $TxtSoftwareHint       = $window.FindName("TxtSoftwareHint")
+    # Vista 4: Software (WinGet)
+    $TxtBuscarSoftware      = $window.FindName("TxtBuscarSoftware")
+    $CmbCategoriaSoftware   = $window.FindName("CmbCategoriaSoftware")
+    $PanelSoftwareKits      = $window.FindName("PanelSoftwareKits")
+    $PanelSoftwareCol1      = $window.FindName("PanelSoftwareCol1")
+    $PanelSoftwareCol2      = $window.FindName("PanelSoftwareCol2")
+    $BtnSwSelNinguno        = $window.FindName("BtnSwSelNinguno")
+    $BtnRefrescarSoftware   = $window.FindName("BtnRefrescarSoftware")
+    $BtnInstalarSoftware    = $window.FindName("BtnInstalarSoftware")
+    $BtnActualizarSoftware  = $window.FindName("BtnActualizarSoftware")
+    $BtnDesinstalarSoftware = $window.FindName("BtnDesinstalarSoftware")
+    $TxtSoftwareHint        = $window.FindName("TxtSoftwareHint")
 
-    # Vista 4: Comparativa e Historial
-    $BtnRefrescarHist     = $window.FindName("BtnRefrescarHist")
-    $BtnAbrirReportes     = $window.FindName("BtnAbrirReportes")
-    $BtnAbrirCarpetaApp   = $window.FindName("BtnAbrirCarpetaApp")
-    $BtnAbrirCarpetaDatos = $window.FindName("BtnAbrirCarpetaDatos")
-    $BtnEliminarSinRastro = $window.FindName("BtnEliminarSinRastro")
+    # Vista 5: Historial
+    $BtnRefrescarHist    = $window.FindName("BtnRefrescarHist")
     $GridComparativa     = $window.FindName("GridComparativa")
     $GridHistorial       = $window.FindName("GridHistorial")
     $TxtEmptyComparativa = $window.FindName("TxtEmptyComparativa")
     $TxtEmptyHistorial   = $window.FindName("TxtEmptyHistorial")
 
-    $upperHeaderHandler = { $_.Column.Header = ([string]$_.Column.Header).ToUpper() }
-    if ($GridComparativa) { $GridComparativa.Add_AutoGeneratingColumn($upperHeaderHandler) }
-    if ($GridHistorial)   { $GridHistorial.Add_AutoGeneratingColumn($upperHeaderHandler) }
-
-    $script:TweakCheckboxes    = @{}
-    $script:SoftwareCheckboxes = @{}
-    $script:SoftwareGroupsUi   = @()
-    $script:SuppressSwFilter   = $false
-    $script:TweaksSubFilter    = 'Todo'
+    $script:TweakCheckboxes      = @{}
+    $script:SoftwareCheckboxes   = @{}
+    $script:SoftwareGroupsUi     = @()
+    $script:SuppressSwFilter     = $false
+    $script:TweaksSubFilter      = 'Todo'
+    $script:AllowImmediateClose  = $false
+    $script:FarewellTimerRunning = $false
     $script:BgTask = @{
         Busy           = $false
         PowerShell     = $null
@@ -307,19 +312,19 @@ function Show-SysVanguardGui {
     $SetUiBusy = {
         param([bool]$IsBusy, [string]$StatusMessage = "")
         $script:BgTask.Busy = $IsBusy
-        $BtnEjecutarSondeo.IsEnabled    = (-not $IsBusy)
-        $BtnAplicarTweaks.IsEnabled     = (-not $IsBusy)
-        $BtnRevertirTweaks.IsEnabled    = (-not $IsBusy)
-        $BtnRevertirTodo.IsEnabled      = (-not $IsBusy)
-        $BtnRefrescarTweaks.IsEnabled   = (-not $IsBusy)
+        $BtnEjecutarSondeo.IsEnabled      = (-not $IsBusy)
+        $BtnAplicarTweaks.IsEnabled       = (-not $IsBusy)
+        $BtnRevertirTweaks.IsEnabled      = (-not $IsBusy)
+        $BtnRevertirTodo.IsEnabled        = (-not $IsBusy)
+        $BtnRefrescarTweaks.IsEnabled     = (-not $IsBusy)
         $BtnInstalarSoftware.IsEnabled    = (-not $IsBusy)
         $BtnActualizarSoftware.IsEnabled  = (-not $IsBusy)
         $BtnDesinstalarSoftware.IsEnabled = (-not $IsBusy)
         $BtnRefrescarSoftware.IsEnabled   = (-not $IsBusy)
-        $PrgBusy.Visibility             = if ($IsBusy) { 'Visible' } else { 'Collapsed' }
-        $BtnCancelarTarea.Visibility    = if ($IsBusy) { 'Visible' } else { 'Collapsed' }
+        $PrgBusy.Visibility               = if ($IsBusy) { 'Visible' } else { 'Collapsed' }
+        $BtnCancelarTarea.Visibility      = if ($IsBusy) { 'Visible' } else { 'Collapsed' }
         if ($StatusMessage) {
-            $TxtStatusBar.Text = if ($StatusMessage.StartsWith('>')) { $StatusMessage } else { "> $StatusMessage" }
+            $TxtStatusBar.Text = $StatusMessage
         }
     }
 
@@ -334,7 +339,7 @@ function Show-SysVanguardGui {
 
         if ($script:BgTask.Busy) { return }
 
-        Write-Host "`n[GUI] $BusyStatus" -ForegroundColor Cyan
+        Write-Host "`n[SysVanguard] $BusyStatus" -ForegroundColor Cyan
 
         $logQueue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]'
         $rs = [RunspaceFactory]::CreateRunspace()
@@ -361,13 +366,11 @@ function Show-SysVanguardGui {
         $timer.Interval = [TimeSpan]::FromMilliseconds(150)
         $script:BgTask.Timer = $timer
 
-        # IMPORTANTE: NO usar .GetNewClosure() aqui, porque crea un modulo dinamico anonimo
-        # donde $script:BgTask seria $null y el timer nunca detectaria IsCompleted!
+        # IMPORTANTE: NO usar .GetNewClosure() aqui (PowerShell 5.1 aislara $script:BgTask)
         $timer.Add_Tick({
             $task = $script:BgTask
             if (-not $task -or -not $task.Busy) { return }
 
-            # 1. Volcar mensajes de progreso hacia la GUI y la terminal en tiempo real
             $msg = $null
             while ($task.LogQueue -and $task.LogQueue.TryDequeue([ref]$msg)) {
                 Write-Host "  $msg" -ForegroundColor Cyan
@@ -375,10 +378,9 @@ function Show-SysVanguardGui {
                     $TxtLogSondeo.AppendText("$msg`r`n")
                     $TxtLogSondeo.ScrollToEnd()
                 }
-                $TxtStatusBar.Text = if ($msg.StartsWith('>')) { $msg } else { "> $msg" }
+                $TxtStatusBar.Text = $msg
             }
 
-            # 2. Replicar Write-Host (Information), Warning y Error del Runspace a la terminal
             if ($task.PowerShell) {
                 $infoStream = $task.PowerShell.Streams.Information
                 while ($task.InfoReadIndex -lt $infoStream.Count) {
@@ -398,7 +400,6 @@ function Show-SysVanguardGui {
                 }
             }
 
-            # 3. Detectar finalizacion del Runspace
             if ($task.AsyncResult -and $task.AsyncResult.IsCompleted) {
                 $task.Timer.Stop()
                 $resultObj = $null
@@ -410,7 +411,6 @@ function Show-SysVanguardGui {
                     if (-not $task.Cancelled) {
                         $resultObj = $task.PowerShell.EndInvoke($task.AsyncResult)
                     }
-                    # Drenar cualquier mensaje pendiente tras EndInvoke antes de liberar el Runspace
                     $remMsg = $null
                     while ($task.LogQueue -and $task.LogQueue.TryDequeue([ref]$remMsg)) {
                         Write-Host "  $remMsg" -ForegroundColor Cyan
@@ -447,12 +447,12 @@ function Show-SysVanguardGui {
                 }
 
                 if ($task.Cancelled) {
-                    Write-Host "[GUI] Operacion detenida por el usuario." -ForegroundColor Yellow
-                    & $SetUiBusy $false "> OPERACION DETENIDA POR EL USUARIO."
-                    if ($logToBox) { $TxtLogSondeo.AppendText("`r`n[ CANCELADO ] Operacion detenida por el usuario.`r`n") }
+                    Write-Host "[SysVanguard] Operación detenida por el usuario." -ForegroundColor Yellow
+                    & $SetUiBusy $false "Operación detenida por el usuario."
+                    if ($logToBox) { $TxtLogSondeo.AppendText("`r`n[Cancelado] Operación detenida por el usuario.`r`n") }
                 } else {
-                    $doneText = if ($hadError) { "> AVISO: $hadError" } else { "> COMPLETADO." }
-                    Write-Host "[GUI] $doneText" -ForegroundColor $(if ($hadError) { 'Yellow' } else { 'Green' })
+                    $doneText = if ($hadError) { "Aviso: $hadError" } else { "Operación completada." }
+                    Write-Host "[SysVanguard] $doneText" -ForegroundColor $(if ($hadError) { 'Yellow' } else { 'Green' })
                     & $SetUiBusy $false $doneText
                     if ($cbComplete) { & $cbComplete $resultObj $hadError }
                 }
@@ -465,16 +465,23 @@ function Show-SysVanguardGui {
     $BtnCancelarTarea.Add_Click({
         if ($script:BgTask.Busy -and $script:BgTask.PowerShell) {
             $script:BgTask.Cancelled = $true
-            $TxtStatusBar.Text = "> DETENIENDO TAREA..."
+            $TxtStatusBar.Text = "Deteniendo tarea..."
             try { [void]$script:BgTask.PowerShell.BeginStop($null, $null) } catch {}
         }
     })
 
     $window.Add_Closing({
+        if ($script:AllowImmediateClose) {
+            return
+        }
+        if ($script:FarewellTimerRunning) {
+            $_.Cancel = $true
+            return
+        }
         if ($script:BgTask.Busy) {
             $res = [System.Windows.MessageBox]::Show(
-                "Hay una operacion en curso en segundo plano. ¿Deseas detenerla y cerrar la ventana?",
-                "Tarea en ejecucion - SysVanguard",
+                "Hay una operación en curso en segundo plano. ¿Deseas detenerla y cerrar SysVanguard?",
+                "Tarea en ejecución - SysVanguard",
                 'YesNo',
                 'Warning'
             )
@@ -487,12 +494,29 @@ function Show-SysVanguardGui {
             try { $script:BgTask.PowerShell.Stop(); $script:BgTask.PowerShell.Dispose() } catch {}
             try { $script:BgTask.Runspace.Close(); $script:BgTask.Runspace.Dispose() } catch {}
         }
+
+        Write-Host "`nSysVanguard offline. Goodbye." -ForegroundColor Cyan
+        if ($OverlayGoodbye) {
+            $_.Cancel = $true
+            $script:FarewellTimerRunning = $true
+            $OverlayGoodbye.Visibility = 'Visible'
+            if ($TxtStatusBar) { $TxtStatusBar.Text = "SysVanguard offline. Goodbye." }
+
+            $byeTimer = New-Object System.Windows.Threading.DispatcherTimer
+            $byeTimer.Interval = [TimeSpan]::FromMilliseconds(550)
+            $byeTimer.Add_Tick({
+                $this.Stop()
+                $script:AllowImmediateClose = $true
+                $window.Close()
+            })
+            $byeTimer.Start()
+        }
     })
 
     $UpdateSelectionCounter = {
         $marcados = @($script:TweakCheckboxes.Values | Where-Object { $_.IsChecked -eq $true }).Count
-        $BtnAplicarTweaks.Content  = "Aplicar Marcados ($marcados)"
-        $BtnRevertirTweaks.Content = "Revertir Marcados ($marcados)"
+        $BtnAplicarTweaks.Content  = "Aplicar marcados ($marcados)"
+        $BtnRevertirTweaks.Content = "Revertir marcados ($marcados)"
     }
 
     $UpdateSoftwareCounter = {
@@ -512,17 +536,18 @@ function Show-SysVanguardGui {
         if (-not $st) { return }
 
         $activosTotal = @($st.Tweaks | Where-Object Activo).Count
-        $TxtProfileSummary.Text = "TWEAKS ACTIVOS: $activosTotal/$($st.Tweaks.Count)"
+        if ($TxtProfileSummary) { $TxtProfileSummary.Text = "Ajustes activos: $activosTotal de $($st.Tweaks.Count)" }
 
         $secBtnStyle = $window.FindResource("SecondaryButton")
         $brushBg     = $window.FindResource("bg")
+        $brushPanel  = $window.FindResource("panel")
         $brushGold   = $window.FindResource("gold")
         $brushLine   = $window.FindResource("line")
         $brushInk    = $window.FindResource("ink")
         $brushInkDim = $window.FindResource("inkDim")
         $brushOk     = $window.FindResource("ok")
         $brushWarn   = $window.FindResource("warn")
-        $brushTrans  = [System.Windows.Media.Brushes]::Transparent
+        $brushWhite  = [System.Windows.Media.Brushes]::White
         $col1ItemsCount = 0
         $col2ItemsCount = 0
 
@@ -533,9 +558,9 @@ function Show-SysVanguardGui {
         )) {
             if ($subBtn.Ctrl) {
                 $isActSub = ($script:TweaksSubFilter -eq $subBtn.Key)
-                $subBtn.Ctrl.Background  = if ($isActSub) { $brushGold } else { $brushTrans }
-                $subBtn.Ctrl.Foreground  = if ($isActSub) { $brushBg }   else { $brushInk }
-                $subBtn.Ctrl.BorderBrush = if ($isActSub) { $brushGold } else { $brushLine }
+                $subBtn.Ctrl.Background  = if ($isActSub) { $brushGold }  else { $brushPanel }
+                $subBtn.Ctrl.Foreground  = if ($isActSub) { $brushWhite } else { $brushInk }
+                $subBtn.Ctrl.BorderBrush = if ($isActSub) { $brushGold }  else { $brushLine }
             }
         }
 
@@ -546,12 +571,11 @@ function Show-SysVanguardGui {
         }
 
         foreach ($niv in $nivelesMostrar) {
-            # Boton rapido dinamico por seccion (lee $this.Tag para evitar GetNewClosure)
             $btnQuick = New-Object System.Windows.Controls.Button
             $btnQuick.Content = "+ $($niv.Key)"
             $btnQuick.Style = $secBtnStyle
             $btnQuick.Tag = $niv.Key
-            $btnQuick.ToolTip = "Marca los ajustes inactivos de la seccion '$($niv.Key)'"
+            $btnQuick.ToolTip = "Marca los ajustes inactivos de la sección '$($niv.Key)'"
             $btnQuick.Add_Click({
                 $targetSec = $this.Tag
                 foreach ($kv in $script:TweakCheckboxes.GetEnumerator()) {
@@ -564,7 +588,6 @@ function Show-SysVanguardGui {
             })
             [void]$PanelTweakQuickButtons.Children.Add($btnQuick)
 
-            # Balancear secciones en las 2 columnas segun cantidad de items acumulados
             $useCol1 = ($col1ItemsCount -le $col2ItemsCount)
             $targetPanel = if ($useCol1) { $PanelTweaksCol1 } else { $PanelTweaksCol2 }
             $hasPrev = ($targetPanel.Children.Count -gt 0)
@@ -573,19 +596,12 @@ function Show-SysVanguardGui {
             $secCard.Background = $brushBg
             $secCard.BorderBrush = $brushLine
             $secCard.BorderThickness = New-Object System.Windows.Thickness(1)
-            $secCard.CornerRadius = New-Object System.Windows.CornerRadius(0)
-            $secCard.Padding = New-Object System.Windows.Thickness(12)
+            $secCard.CornerRadius = New-Object System.Windows.CornerRadius(6)
+            $secCard.Padding = New-Object System.Windows.Thickness(13)
             if ($hasPrev) { $secCard.Margin = New-Object System.Windows.Thickness(0, 12, 0, 0) }
 
             $secStack = New-Object System.Windows.Controls.StackPanel
 
-            $nivBadge = switch ($niv.Key) {
-                'Seguros'       { '[ SEGURO ]' }
-                'Navegadores'   { '[ NAVEGADORES ]' }
-                'RiesgoMedio'   { '[ MEDIO ]' }
-                'RiesgoCritico' { '[ CRITICO ]' }
-                default         { "[ $($niv.Key.ToUpper()) ]" }
-            }
             $nivBrushKey = switch ($niv.Key) {
                 'Seguros'       { 'ok' }
                 'RiesgoMedio'   { 'warn' }
@@ -594,10 +610,9 @@ function Show-SysVanguardGui {
             }
 
             $hdr = New-Object System.Windows.Controls.TextBlock
-            $subGrupoLabel = if ($niv.Key -eq 'Navegadores') { 'NAVEGADORES' } else { 'SISTEMA' }
-            $hdr.Text = "[$subGrupoLabel] $nivBadge $($niv.Titulo.ToUpper()) [$($niv.EstadoPerfil)]"
-            $hdr.FontSize = 13
-            $hdr.FontWeight = 'Bold'
+            $hdr.Text = "$($niv.Titulo) ($($niv.EstadoPerfil))"
+            $hdr.FontSize = 13.5
+            $hdr.FontWeight = 'SemiBold'
             $hdr.TextWrapping = 'Wrap'
             $hdr.Foreground = $window.FindResource($nivBrushKey)
             [void]$secStack.Children.Add($hdr)
@@ -605,7 +620,7 @@ function Show-SysVanguardGui {
             if ($niv.Subtitulo) {
                 $sub = New-Object System.Windows.Controls.TextBlock
                 $sub.Text = $niv.Subtitulo
-                $sub.FontSize = 11
+                $sub.FontSize = 11.5
                 $sub.Foreground = $brushInkDim
                 $sub.TextWrapping = 'Wrap'
                 $sub.Margin = New-Object System.Windows.Thickness(0, 2, 0, 8)
@@ -614,9 +629,9 @@ function Show-SysVanguardGui {
 
             foreach ($item in $niv.Items) {
                 $cb = New-Object System.Windows.Controls.CheckBox
-                $badgeTxt = if ($item.Completo) { "[ACTIVO]" } elseif ($item.Parcial) { "[PARCIAL]" } else { "[INACTIVO]" }
+                $badgeTxt = if ($item.Completo) { "[Activo]" } elseif ($item.Parcial) { "[Parcial]" } else { "" }
                 $rebMark  = if ($item.RequiereReinicio) { " (R)" } else { "" }
-                $cb.Content = "$badgeTxt $($item.Nombre)$rebMark"
+                $cb.Content = if ($badgeTxt) { "$badgeTxt $($item.Nombre)$rebMark" } else { "$($item.Nombre)$rebMark" }
                 $cb.IsChecked = $false
                 $cb.Tag = $item
                 $rebTip = if ($item.RequiereReinicio) { "`n[Requiere reiniciar Windows para efecto completo]" } else { "" }
@@ -631,7 +646,7 @@ function Show-SysVanguardGui {
 
                 $cb.Add_MouseEnter({
                     $info = $this.Tag
-                    $TxtTweaksHint.Text = "[$($info.EstadoTexto)] $($info.Descripcion) | Advertencia: $($info.Advertencia)"
+                    $TxtTweaksHint.Text = "[$($info.EstadoTexto)] $($info.Descripcion) · Advertencia: $($info.Advertencia)"
                 })
 
                 $cb.Add_Checked($UpdateSelectionCounter)
@@ -651,14 +666,14 @@ function Show-SysVanguardGui {
     $ApplySoftwareFilter = {
         if ($script:SuppressSwFilter) { return }
         $query = if ($TxtBuscarSoftware -and $TxtBuscarSoftware.Text) { $TxtBuscarSoftware.Text.Trim() } else { '' }
-        $selCat = 'Todas las categorias'
+        $selCat = 'Todas las categorías'
         if ($CmbCategoriaSoftware -and $CmbCategoriaSoftware.SelectedItem) {
             $selCat = [string]$CmbCategoriaSoftware.SelectedItem
         }
 
         $visibleTotal = 0
         foreach ($grp in $script:SoftwareGroupsUi) {
-            $catMatch = ($selCat -eq 'Todas las categorias' -or $grp.Category -eq $selCat)
+            $catMatch = ($selCat -eq 'Todas las categorías' -or $grp.Category -eq $selCat)
             $grpVisible = 0
             foreach ($entry in $grp.Items) {
                 $p = $entry.Pkg
@@ -676,8 +691,8 @@ function Show-SysVanguardGui {
             }
             $grp.Container.Visibility = if ($grpVisible -gt 0) { 'Visible' } else { 'Collapsed' }
         }
-        if ($TxtSoftwareHint -and ($query -or $selCat -ne 'Todas las categorias')) {
-            $TxtSoftwareHint.Text = "> Mostrando $visibleTotal programa(s) filtrados."
+        if ($TxtSoftwareHint -and ($query -or $selCat -ne 'Todas las categorías')) {
+            $TxtSoftwareHint.Text = "Mostrando $visibleTotal programa(s) coincidentes."
         }
     }
 
@@ -695,10 +710,10 @@ function Show-SysVanguardGui {
         $grupos = @($swList | Group-Object Categoria)
 
         if ($CmbCategoriaSoftware) {
-            $prevCat = if ($CmbCategoriaSoftware.SelectedItem) { [string]$CmbCategoriaSoftware.SelectedItem } else { 'Todas las categorias' }
+            $prevCat = if ($CmbCategoriaSoftware.SelectedItem) { [string]$CmbCategoriaSoftware.SelectedItem } else { 'Todas las categorías' }
             $script:SuppressSwFilter = $true
             $CmbCategoriaSoftware.Items.Clear()
-            [void]$CmbCategoriaSoftware.Items.Add('Todas las categorias')
+            [void]$CmbCategoriaSoftware.Items.Add('Todas las categorías')
             foreach ($g in $grupos) {
                 [void]$CmbCategoriaSoftware.Items.Add([string]$g.Name)
             }
@@ -708,7 +723,7 @@ function Show-SysVanguardGui {
         }
 
         if (-not $wingetOk) {
-            $TxtSoftwareHint.Text = "> [ FAIL ] WINGET NO DETECTADO. Instala 'App Installer' desde Microsoft Store."
+            $TxtSoftwareHint.Text = "Microsoft WinGet no está instalado. Instala 'App Installer' desde Microsoft Store."
         }
 
         $secBtnStyle = $window.FindResource("SecondaryButton")
@@ -730,21 +745,24 @@ function Show-SysVanguardGui {
             [void]$PanelSoftwareKits.Children.Add($btnKit)
         }
 
-        $brushGold = $window.FindResource("gold")
-        $brushOk   = $window.FindResource("ok")
-        $brushInk  = $window.FindResource("ink")
-        $col1Count = 0
-        $col2Count = 0
+        $brushGold   = $window.FindResource("gold")
+        $brushOk     = $window.FindResource("ok")
+        $brushInk    = $window.FindResource("ink")
+        $brushPanel2 = $window.FindResource("panel2")
+        $hasIconFn   = [bool](Get-Command New-SoftwareIconBadge -ErrorAction SilentlyContinue)
+        $col1Count   = 0
+        $col2Count   = 0
+
         foreach ($g in $grupos) {
             $useCol1 = ($col1Count -le $col2Count)
             $targetPanel = if ($useCol1) { $PanelSoftwareCol1 } else { $PanelSoftwareCol2 }
             $grpContainer = New-Object System.Windows.Controls.StackPanel
-            $grpContainer.Margin = New-Object System.Windows.Thickness(0, 0, 0, 12)
+            $grpContainer.Margin = New-Object System.Windows.Thickness(0, 0, 0, 14)
 
             $hdr = New-Object System.Windows.Controls.TextBlock
-            $hdr.Text = "$($g.Name.ToUpper()) ($($g.Group.Count))"
-            $hdr.FontSize = 13
-            $hdr.FontWeight = 'Bold'
+            $hdr.Text = "$($g.Name) ($($g.Group.Count))"
+            $hdr.FontSize = 13.5
+            $hdr.FontWeight = 'SemiBold'
             $hdr.Foreground = $brushGold
             $hdr.Margin = New-Object System.Windows.Thickness(0, 0, 0, 6)
             [void]$grpContainer.Children.Add($hdr)
@@ -752,12 +770,48 @@ function Show-SysVanguardGui {
             $grpItems = @()
             foreach ($pkg in $g.Group) {
                 $cb = New-Object System.Windows.Controls.CheckBox
-                $stTag = if ($pkg.Instalado) { "[INSTALADO]" } else { "[DISPONIBLE]" }
-                $cb.Content = "$stTag $($pkg.Nombre)"
                 $cb.IsChecked = $false
                 $cb.Tag = $pkg
-                $cb.ToolTip = "WinGet ID: $($pkg.Id)`nCategoria: $($pkg.Categoria)`nEstado: $($pkg.EstadoTexto)`n`n$($pkg.Descripcion)"
-                $cb.Foreground = if ($pkg.Instalado) { $brushOk } else { $brushInk }
+                $cb.Margin = New-Object System.Windows.Thickness(0, 4, 0, 4)
+                $cb.ToolTip = "WinGet ID: $($pkg.Id)`nCategoría: $($pkg.Categoria)`nEstado: $($pkg.EstadoTexto)`n`n$($pkg.Descripcion)"
+
+                $rowPanel = New-Object System.Windows.Controls.StackPanel
+                $rowPanel.Orientation = 'Horizontal'
+                $rowPanel.VerticalAlignment = 'Center'
+
+                if ($hasIconFn) {
+                    $iconEl = New-SoftwareIconBadge -PackageId $pkg.Id -Category $pkg.Categoria
+                    [void]$rowPanel.Children.Add($iconEl)
+                }
+
+                $lblName = New-Object System.Windows.Controls.TextBlock
+                $lblName.Text = $pkg.Nombre
+                $lblName.VerticalAlignment = 'Center'
+                $lblName.FontSize = 12.5
+                $lblName.FontWeight = if ($pkg.Instalado) { 'SemiBold' } else { 'Normal' }
+                $lblName.Foreground = if ($pkg.Instalado) { $brushOk } else { $brushInk }
+                [void]$rowPanel.Children.Add($lblName)
+
+                if ($pkg.Instalado) {
+                    $pill = New-Object System.Windows.Controls.Border
+                    $pill.Background = $brushPanel2
+                    $pill.BorderBrush = $brushOk
+                    $pill.BorderThickness = New-Object System.Windows.Thickness(1)
+                    $pill.CornerRadius = New-Object System.Windows.CornerRadius(4)
+                    $pill.Padding = New-Object System.Windows.Thickness(6, 1, 6, 1)
+                    $pill.Margin = New-Object System.Windows.Thickness(8, 0, 0, 0)
+                    $pill.VerticalAlignment = 'Center'
+
+                    $pillTxt = New-Object System.Windows.Controls.TextBlock
+                    $pillTxt.Text = "Instalado"
+                    $pillTxt.FontSize = 10.5
+                    $pillTxt.FontWeight = 'SemiBold'
+                    $pillTxt.Foreground = $brushOk
+                    $pill.Child = $pillTxt
+                    [void]$rowPanel.Children.Add($pill)
+                }
+
+                $cb.Content = $rowPanel
 
                 $cb.Add_MouseEnter({
                     $p = $this.Tag
@@ -818,22 +872,22 @@ function Show-SysVanguardGui {
         $brushBad    = $window.FindResource("bad")
 
         if ($TxtPanelEquipo)    { $TxtPanelEquipo.Text    = $env:COMPUTERNAME; $TxtPanelEquipo.Foreground = $brushInk }
-        if ($TxtPanelEquipoSub) { $TxtPanelEquipoSub.Text = "Usuario: $env:USERNAME | v$ScriptVersion" }
+        if ($TxtPanelEquipoSub) { $TxtPanelEquipoSub.Text = "Usuario: $env:USERNAME · v$ScriptVersion" }
 
         $histPath = Get-DefaultHistoryPath
         $history  = @(Get-HistoryEntries $histPath)
         $entradas = @($history | Where-Object { $_.PSObject.Properties['Etiqueta'] -and $_.Etiqueta -like 'Entrada*' })
         if ($TxtPanelEntrada) {
             if ($entradas.Count -gt 0) {
-                $TxtPanelEntrada.Text = "[ OK ] REGISTRADA"
+                $TxtPanelEntrada.Text = "Registrada"
                 $TxtPanelEntrada.Foreground = $brushOk
                 $fEnt = $entradas[-1].Fecha
                 try { $fEnt = ([datetime]$entradas[-1].Fecha).ToString('dd/MM/yyyy HH:mm') } catch {}
-                if ($TxtPanelEntradaSub) { $TxtPanelEntradaSub.Text = "ULTIMA ENTRADA: $fEnt" }
+                if ($TxtPanelEntradaSub) { $TxtPanelEntradaSub.Text = "Última medición: $fEnt" }
             } else {
-                $TxtPanelEntrada.Text = "[ WARN ] SIN REGISTROS"
+                $TxtPanelEntrada.Text = "Pendiente"
                 $TxtPanelEntrada.Foreground = $brushWarn
-                if ($TxtPanelEntradaSub) { $TxtPanelEntradaSub.Text = "EJECUTA ENTRADA EN 02 DIAGNOSTICO" }
+                if ($TxtPanelEntradaSub) { $TxtPanelEntradaSub.Text = "Ejecuta Recepción (Entrada) en Diagnóstico" }
             }
         }
 
@@ -846,9 +900,9 @@ function Show-SysVanguardGui {
                     $fUlt = $ult.Fecha
                     try { $fUlt = ([datetime]$ult.Fecha).ToString('dd/MM/yyyy HH:mm') } catch {}
                     $etqUlt = if ($ult.PSObject.Properties['Etiqueta'] -and $ult.Etiqueta) { $ult.Etiqueta } else { "General" }
-                    $TxtPanelCorridasSub.Text = "ULTIMA: $etqUlt ($fUlt)"
+                    $TxtPanelCorridasSub.Text = "Última: $etqUlt ($fUlt)"
                 } else {
-                    $TxtPanelCorridasSub.Text = "SIN REGISTROS"
+                    $TxtPanelCorridasSub.Text = "Sin diagnósticos previos"
                 }
             }
         }
@@ -857,14 +911,14 @@ function Show-SysVanguardGui {
         if ($TxtPanelTweaks) {
             if ($twSt) {
                 $actTot = @($twSt.Tweaks | Where-Object Activo).Count
-                $TxtPanelTweaks.Text = "$actTot / $($twSt.Tweaks.Count) ACTIVOS"
+                $TxtPanelTweaks.Text = "$actTot de $($twSt.Tweaks.Count) activos"
                 $TxtPanelTweaks.Foreground = if ($actTot -gt 0) { $brushGold } else { $brushInk }
                 if ($TxtPanelTweaksSub) {
-                    $resSec = @($twSt.Niveles | ForEach-Object { "$($_.Key): $($_.Activos)/$($_.Total)" }) -join ' | '
+                    $resSec = @($twSt.Niveles | ForEach-Object { "$($_.Key): $($_.Activos)/$($_.Total)" }) -join ' · '
                     $TxtPanelTweaksSub.Text = $resSec
                 }
             } else {
-                $TxtPanelTweaks.Text = "NO DISPONIBLE"
+                $TxtPanelTweaks.Text = "No disponible"
                 $TxtPanelTweaks.Foreground = $brushInkDim
             }
         }
@@ -876,26 +930,26 @@ function Show-SysVanguardGui {
                 @{ Pendiente = $false; Detalle = "No consultado" }
             }
             if ($rb.Pendiente) {
-                $TxtPanelReinicio.Text = "[ WARN ] REQUERIDO"
+                $TxtPanelReinicio.Text = "Reinicio requerido"
                 $TxtPanelReinicio.Foreground = $brushWarn
                 if ($TxtPanelReinicioSub) { $TxtPanelReinicioSub.Text = $rb.Detalle }
             } else {
-                $TxtPanelReinicio.Text = "[ OK ] NO REQUERIDO"
+                $TxtPanelReinicio.Text = "Al día"
                 $TxtPanelReinicio.Foreground = $brushOk
-                if ($TxtPanelReinicioSub) { $TxtPanelReinicioSub.Text = "Sin banderas CBS/Update pendientes" }
+                if ($TxtPanelReinicioSub) { $TxtPanelReinicioSub.Text = "Sin reinicios pendientes del sistema" }
             }
         }
 
         if ($TxtPanelWinget) {
             $wgOk = (Get-Command Test-WingetAvailable -ErrorAction SilentlyContinue) -and (Test-WingetAvailable)
             if ($wgOk) {
-                $TxtPanelWinget.Text = "[ OK ] DISPONIBLE"
+                $TxtPanelWinget.Text = "Disponible"
                 $TxtPanelWinget.Foreground = $brushOk
-                if ($TxtPanelWingetSub) { $TxtPanelWingetSub.Text = "Listo para instalar/actualizar kits" }
+                if ($TxtPanelWingetSub) { $TxtPanelWingetSub.Text = "Listo para instalar, actualizar o desinstalar" }
             } else {
-                $TxtPanelWinget.Text = "[ FAIL ] NO DETECTADO"
+                $TxtPanelWinget.Text = "No detectado"
                 $TxtPanelWinget.Foreground = $brushBad
-                if ($TxtPanelWingetSub) { $TxtPanelWingetSub.Text = "Instalar App Installer desde Store" }
+                if ($TxtPanelWingetSub) { $TxtPanelWingetSub.Text = "Instala App Installer desde Microsoft Store" }
             }
         }
     }
@@ -909,10 +963,10 @@ function Show-SysVanguardGui {
         $ViewComparativa.Visibility = if ($ActiveName -eq 'Comparativa') { 'Visible' } else { 'Collapsed' }
 
         $brushGold  = $window.FindResource("gold")
-        $brushBg    = $window.FindResource("bg")
         $brushInk   = $window.FindResource("ink")
         $brushLine  = $window.FindResource("line")
         $brushTrans = [System.Windows.Media.Brushes]::Transparent
+        $brushWhite = [System.Windows.Media.Brushes]::White
         foreach ($pair in @(
             @{ Btn = $BtnTabPanel;       Name = 'Panel' },
             @{ Btn = $BtnTabSondeo;      Name = 'Sondeo' },
@@ -922,9 +976,9 @@ function Show-SysVanguardGui {
         )) {
             if (-not $pair.Btn) { continue }
             $isAct = ($ActiveName -eq $pair.Name)
-            $pair.Btn.Background  = if ($isAct) { $brushGold } else { $brushTrans }
-            $pair.Btn.Foreground  = if ($isAct) { $brushBg }   else { $brushInk }
-            $pair.Btn.BorderBrush = if ($isAct) { $brushGold } else { $brushLine }
+            $pair.Btn.Background  = if ($isAct) { $brushGold }  else { $brushTrans }
+            $pair.Btn.Foreground  = if ($isAct) { $brushWhite } else { $brushInk }
+            $pair.Btn.BorderBrush = if ($isAct) { $brushGold }  else { $brushLine }
         }
     }
 
@@ -937,13 +991,9 @@ function Show-SysVanguardGui {
     if ($BtnRefrescarPanel) {
         $BtnRefrescarPanel.Add_Click({
             & $RefreshPanelUi
-            $TxtStatusBar.Text = "> PANEL ACTUALIZADO."
+            $TxtStatusBar.Text = "Panel actualizado."
         })
     }
-    if ($BtnIrDiagnostico) { $BtnIrDiagnostico.Add_Click({ & $SetActiveTab 'Sondeo' }) }
-    if ($BtnIrAjustes)     { $BtnIrAjustes.Add_Click({ if (-not $script:BgTask.Busy) { & $RefreshTweaksUi }; & $SetActiveTab 'Tweaks' }) }
-    if ($BtnIrSoftware)    { $BtnIrSoftware.Add_Click({ if (-not $script:BgTask.Busy) { & $RefreshSoftwareUi }; & $SetActiveTab 'Software' }) }
-    if ($BtnIrArchivo)     { $BtnIrArchivo.Add_Click({ if (-not $script:BgTask.Busy) { & $RefreshHistoryUi }; & $SetActiveTab 'Comparativa' }) }
 
     $BtnTabSondeo.Add_Click({ & $SetActiveTab 'Sondeo' })
     $BtnTabTweaks.Add_Click({
@@ -959,45 +1009,45 @@ function Show-SysVanguardGui {
         & $SetActiveTab 'Comparativa'
     })
 
-    # Presets Vista 1
+    # Presets Vista 2: Diagnostico
     $BtnPresetEntrada.Add_Click({
         $ChkHardware.IsChecked = $true; $ChkNetwork.IsChecked = $true; $ChkPersistence.IsChecked = $true
         $ChkAntivirus.IsChecked = $true; $ChkSystemState.IsChecked = $true; $ChkDefender.IsChecked = $true
         $ChkBenchmark.IsChecked = $true; $ChkRestorePoint.IsChecked = $true
         $CmbEtiqueta.SelectedIndex = 1
-        $TxtStatusBar.Text = "> FLUJO: RECEPCION (ENTRADA)"
+        $TxtStatusBar.Text = "Perfil seleccionado: Recepción (Entrada)"
     })
     $BtnPresetSalida.Add_Click({
         $ChkHardware.IsChecked = $true; $ChkNetwork.IsChecked = $true; $ChkPersistence.IsChecked = $true
         $ChkAntivirus.IsChecked = $true; $ChkSystemState.IsChecked = $true; $ChkDefender.IsChecked = $false
         $ChkBenchmark.IsChecked = $true; $ChkRestorePoint.IsChecked = $false
         $CmbEtiqueta.SelectedIndex = 2
-        $TxtStatusBar.Text = "> FLUJO: ENTREGA (SALIDA)"
+        $TxtStatusBar.Text = "Perfil seleccionado: Entrega (Salida)"
     })
     $BtnPresetRapido.Add_Click({
         $ChkHardware.IsChecked = $true; $ChkNetwork.IsChecked = $true; $ChkPersistence.IsChecked = $true
         $ChkAntivirus.IsChecked = $true; $ChkSystemState.IsChecked = $true; $ChkDefender.IsChecked = $false
         $ChkBenchmark.IsChecked = $false; $ChkRestorePoint.IsChecked = $false
         $CmbEtiqueta.SelectedIndex = 0
-        $TxtStatusBar.Text = "> FLUJO: CHEQUEO EXPRESS"
+        $TxtStatusBar.Text = "Perfil seleccionado: Chequeo Express"
     })
     $BtnPresetSoloBm.Add_Click({
         $ChkHardware.IsChecked = $false; $ChkNetwork.IsChecked = $false; $ChkPersistence.IsChecked = $false
         $ChkAntivirus.IsChecked = $false; $ChkSystemState.IsChecked = $false; $ChkDefender.IsChecked = $false
         $ChkBenchmark.IsChecked = $true; $ChkRestorePoint.IsChecked = $false
         $CmbEtiqueta.SelectedIndex = 3
-        $TxtStatusBar.Text = "> FLUJO: SOLO REPOSO (60S)"
+        $TxtStatusBar.Text = "Perfil seleccionado: Solo Reposo (60s)"
     })
 
     $BtnEjecutarSondeo.Add_Click({
         $anyChecked = ($ChkHardware.IsChecked -or $ChkNetwork.IsChecked -or $ChkPersistence.IsChecked -or $ChkAntivirus.IsChecked -or $ChkSystemState.IsChecked -or $ChkDefender.IsChecked -or $ChkBenchmark.IsChecked)
         if (-not $anyChecked) {
-            [System.Windows.MessageBox]::Show("Selecciona al menos un modulo de auditoria antes de iniciar.", "SysVanguard", 'OK', 'Information') | Out-Null
+            [System.Windows.MessageBox]::Show("Selecciona al menos un módulo de auditoría antes de iniciar.", "SysVanguard", 'OK', 'Information') | Out-Null
             return
         }
 
         $etq = if ($CmbEtiqueta.SelectedItem) { $CmbEtiqueta.SelectedItem.Content.ToString() } else { "Diagnostico Rapido" }
-        $TxtLogSondeo.Text = "=== Iniciando flujo [$etq] en segundo plano ($(Get-Date -Format 'HH:mm:ss')) ===`r`n"
+        $TxtLogSondeo.Text = "=== Iniciando diagnóstico [$etq] ($(Get-Date -Format 'HH:mm:ss')) ===`r`n"
 
         $argsSondeo = @{
             Etiqueta      = $etq
@@ -1016,67 +1066,67 @@ function Show-SysVanguardGui {
             param($RootPath, $Cfg, $Queue)
             $coreMod = Join-Path $RootPath "modules\Core\Storage.psm1"
             if (Test-Path -LiteralPath $coreMod) { Import-Module $coreMod -Force -WarningAction SilentlyContinue }
-            Get-ChildItem "$RootPath\modules\*.psm1" -Recurse | Where-Object { $_.Name -notin @('Storage.psm1', 'Gui.psm1') } | ForEach-Object {
+            Get-ChildItem "$RootPath\modules\*.psm1" -Recurse | Where-Object { $_.Name -notin @('Storage.psm1', 'Gui.psm1', 'Icons.psm1') } | ForEach-Object {
                 Import-Module $_.FullName -Force -WarningAction SilentlyContinue
             }
 
             $rep = [ordered]@{ Etiqueta = $Cfg.Etiqueta }
 
             if ($Cfg.RestorePoint) {
-                $Queue.Enqueue("> VERIFICANDO PUNTO DE RESTAURACION...")
+                $Queue.Enqueue("Verificando punto de restauración...")
                 $rep.RestorePoint = Ensure-RestorePoint -Forzar
             } else {
                 $rep.RestorePoint = [ordered]@{ Status = "Omitido desde GUI" }
             }
 
             if ($Cfg.Hardware) {
-                $Queue.Enqueue("> ANALIZANDO HARDWARE, SMART Y DRIVERS...")
+                $Queue.Enqueue("Analizando hardware, SMART y controladores...")
                 $rep.Hardware = Get-HardwareStatus
             }
             if ($Cfg.Network) {
-                $Queue.Enqueue("> ANALIZANDO RED, DNS Y ARCHIVO HOSTS...")
+                $Queue.Enqueue("Analizando red, DNS y archivo hosts...")
                 $rep.NetworkAudit = Get-NetworkAndHostsAudit
             }
             if ($Cfg.Persistence) {
-                $Queue.Enqueue("> ANALIZANDO PERSISTENCIA Y FIRMAS...")
+                $Queue.Enqueue("Analizando inicio automático y firmas digitales...")
                 $rep.Persistence = Get-StartupAudit
             }
             if ($Cfg.Antivirus) {
-                $Queue.Enqueue("> ANALIZANDO ANTIVIRUS (SECURITYCENTER2)...")
+                $Queue.Enqueue("Analizando estado del antivirus...")
                 $rep.Antivirus = Get-InstalledAntivirus
             }
             if ($Cfg.SystemState) {
-                $Queue.Enqueue("> ANALIZANDO SISTEMA, BSOD, CBS Y PROGRAMAS...")
+                $Queue.Enqueue("Analizando sistema, arranque, BSOD y programas...")
                 $rep.SystemState    = Get-SystemState
                 $rep.CriticalEvents = Get-CriticalEvents
                 $rep.Programs       = Get-ProgramInventory
             }
             if ($Cfg.Defender) {
-                $Queue.Enqueue("> ESCANEANDO CON DEFENDER (MPCMDRUN)...")
+                $Queue.Enqueue("Ejecutando escaneo rápido con Windows Defender...")
                 $rep.Defender = Invoke-DefenderScan
             }
             if ($Cfg.Benchmark) {
-                $Queue.Enqueue("> MUESTREANDO REPOSO (60S)...")
+                $Queue.Enqueue("Midiendo consumo en reposo durante 60 segundos...")
                 $rep.Benchmark = Measure-SystemBaseline -DurationSeconds 60 -IntervalSeconds 3
             }
 
-            $Queue.Enqueue("> GENERANDO REPORTE HTML...")
+            $Queue.Enqueue("Generando reporte HTML estándar...")
             $histPath = Save-History $rep $Cfg.ScriptVersion $Cfg.Etiqueta
             $outHtml  = New-HtmlReport $rep $histPath $Cfg.ScriptVersion
             return $outHtml
         }
 
-        & $StartBackgroundWork "> ANALIZANDO [$etq]..." $workerSondeo $argsSondeo $true {
+        & $StartBackgroundWork "Ejecutando diagnóstico [$etq]..." $workerSondeo $argsSondeo $true {
             param($OutResult, $ErrMsg)
             $htmlPath = if ($OutResult) { ($OutResult | Select-Object -Last 1) } else { "" }
-            $TxtLogSondeo.AppendText("`r`n> COMPLETADO // REPORTE: $htmlPath`r`n")
+            $TxtLogSondeo.AppendText("`r`nDiagnóstico finalizado. Reporte guardado en: $htmlPath`r`n")
             $TxtLogSondeo.ScrollToEnd()
             & $RefreshHistoryUi
             & $RefreshPanelUi
         }
     })
 
-    # Vista 2: Tweaks (Subsecciones Sistema / Navegadores + acciones globales)
+    # Vista 3: Ajustes
     if ($BtnSubAjustesTodo)        { $BtnSubAjustesTodo.Add_Click({ $script:TweaksSubFilter = 'Todo'; & $RefreshTweaksUi }) }
     if ($BtnSubAjustesSistema)     { $BtnSubAjustesSistema.Add_Click({ $script:TweaksSubFilter = 'Sistema'; & $RefreshTweaksUi }) }
     if ($BtnSubAjustesNavegadores) { $BtnSubAjustesNavegadores.Add_Click({ $script:TweaksSubFilter = 'Navegadores'; & $RefreshTweaksUi }) }
@@ -1094,30 +1144,30 @@ function Show-SysVanguardGui {
     })
     $BtnRefrescarTweaks.Add_Click({
         & $RefreshTweaksUi
-        $TxtStatusBar.Text = "> REGISTRO SINCRONIZADO."
+        $TxtStatusBar.Text = "Estado de ajustes actualizado."
     })
 
     $BtnAplicarTweaks.Add_Click({
         $seleccionados = @($script:TweakCheckboxes.Values | Where-Object { $_.IsChecked -eq $true } | ForEach-Object { $_.Tag })
         if ($seleccionados.Count -eq 0) {
-            [System.Windows.MessageBox]::Show("Marca al menos una casilla [X] de los ajustes que deseas aplicar.", "SysVanguard", 'OK', 'Information') | Out-Null
+            [System.Windows.MessageBox]::Show("Marca al menos un ajuste para aplicar.", "SysVanguard", 'OK', 'Information') | Out-Null
             return
         }
 
         $incluyeDism    = ($seleccionados.Id -contains 'WPFTweaksDiskCleanup')
         $requiereReboot = (@($seleccionados | Where-Object RequiereReinicio).Count -gt 0)
-        $avisoDism      = if ($incluyeDism) { "`n`n[!] ATENCION: Marcaste 'Limpieza DISM /ResetBase'. Tarda de 15 a 45 minutos y es irreversible." } else { "" }
+        $avisoDism      = if ($incluyeDism) { "`n`nAtención: marcaste 'Limpieza DISM /ResetBase'. Puede tardar de 15 a 45 minutos y es irreversible." } else { "" }
 
         $listaNombres = ($seleccionados | ForEach-Object { " - [$($_.NivelKey)] $($_.Nombre)" }) -join "`n"
-        $msg = "Se aplicaran UNICAMENTE los siguientes $($seleccionados.Count) ajuste(s) marcados:`n`n$listaNombres$avisoDism`n`n(Con respaldo automatico en tweaks_state.json). ¿Continuar?"
-        $res = [System.Windows.MessageBox]::Show($msg, "Confirmar Aplicacion ($($seleccionados.Count) ajustes)", 'YesNo', 'Question')
+        $msg = "Se aplicarán los siguientes $($seleccionados.Count) ajuste(s) con respaldo automático:`n`n$listaNombres$avisoDism`n`n¿Continuar?"
+        $res = [System.Windows.MessageBox]::Show($msg, "Confirmar ajustes ($($seleccionados.Count))", 'YesNo', 'Question')
         if ($res -ne 'Yes') { return }
 
         $crearRp = $false
         if ((Get-Command Test-RestorePointToday -ErrorAction SilentlyContinue) -and -not (Test-RestorePointToday)) {
             $rpChoice = [System.Windows.MessageBox]::Show(
-                "No se detecto un Punto de Restauracion creado el dia de hoy.`n`n¿Deseas crear un Punto de Restauracion antes de aplicar los tweaks?`n(Si = Crear punto y aplicar | No = Aplicar sin punto | Cancelar = Abortar)",
-                "Punto de Restauracion Preventivo",
+                "No se detectó un punto de restauración creado hoy.`n`n¿Deseas crear uno antes de aplicar los ajustes?`n(Sí = Crear punto y aplicar | No = Aplicar sin punto | Cancelar = Abortar)",
+                "Punto de restauración preventivo",
                 'YesNoCancel',
                 'Question'
             )
@@ -1133,7 +1183,7 @@ function Show-SysVanguardGui {
             Import-Module (Join-Path $RootPath "modules\Actions\Tweaks.psm1") -Force -WarningAction SilentlyContinue
 
             if ($Cfg.CreateRestorePoint) {
-                $Queue.Enqueue("Creando Punto de Restauracion del Sistema...")
+                $Queue.Enqueue("Creando punto de restauración del sistema...")
                 Ensure-RestorePoint -Forzar | Out-Null
             }
 
@@ -1147,26 +1197,26 @@ function Show-SysVanguardGui {
             return $Cfg.NeedsReboot
         }
 
-        & $StartBackgroundWork "> APLICANDO $($seleccionados.Count) AJUSTE(S)..." $workerApply @{ Items = $itemsPayload; CreateRestorePoint = $crearRp; NeedsReboot = $requiereReboot } $false {
+        & $StartBackgroundWork "Aplicando $($seleccionados.Count) ajuste(s)..." $workerApply @{ Items = $itemsPayload; CreateRestorePoint = $crearRp; NeedsReboot = $requiereReboot } $false {
             param($OutResult, $ErrMsg)
             & $RefreshTweaksUi
             & $RefreshPanelUi
             $needRb = ($OutResult | Select-Object -Last 1) -eq $true
-            $extraRb = if ($needRb) { "`n`n[i] AVISO: Al menos uno de los ajustes aplicados requiere REINICIAR Windows para surtir efecto completo." } else { "" }
-            if ($needRb) { $TxtStatusBar.Text = "> TWEAKS APLICADOS // REINICIO PENDIENTE." }
-            [System.Windows.MessageBox]::Show("Se aplicaron y respaldaron los ajustes seleccionados correctamente.$extraRb", "SysVanguard", 'OK', 'Information') | Out-Null
+            $extraRb = if ($needRb) { "`n`nNota: al menos uno de los ajustes aplicados requiere reiniciar Windows para completar su efecto." } else { "" }
+            if ($needRb) { $TxtStatusBar.Text = "Ajustes aplicados (reinicio pendiente)." }
+            [System.Windows.MessageBox]::Show("Ajustes aplicados y respaldados correctamente.$extraRb", "SysVanguard", 'OK', 'Information') | Out-Null
         }
     })
 
     $BtnRevertirTweaks.Add_Click({
         $seleccionados = @($script:TweakCheckboxes.Values | Where-Object { $_.IsChecked -eq $true } | ForEach-Object { $_.Tag })
         if ($seleccionados.Count -eq 0) {
-            [System.Windows.MessageBox]::Show("Marca las casillas [X] de los tweaks que deseas revertir a su estado original.", "SysVanguard", 'OK', 'Information') | Out-Null
+            [System.Windows.MessageBox]::Show("Marca los ajustes que deseas revertir a su estado original.", "SysVanguard", 'OK', 'Information') | Out-Null
             return
         }
         $listaNombres = ($seleccionados | ForEach-Object { " - [$($_.NivelKey)] $($_.Nombre)" }) -join "`n"
-        $msg = "Se revertiran UNICAMENTE los siguientes $($seleccionados.Count) ajuste(s) a sus valores originales:`n`n$listaNombres`n`n¿Deseas continuar?"
-        $res = [System.Windows.MessageBox]::Show($msg, "Confirmar Reversion ($($seleccionados.Count) ajustes)", 'YesNo', 'Warning')
+        $msg = "Se revertirán los siguientes $($seleccionados.Count) ajuste(s) a sus valores originales:`n`n$listaNombres`n`n¿Deseas continuar?"
+        $res = [System.Windows.MessageBox]::Show($msg, "Confirmar reversión ($($seleccionados.Count))", 'YesNo', 'Warning')
         if ($res -ne 'Yes') { return }
 
         $itemsPayload = @($seleccionados | ForEach-Object { @{ Id = $_.Id; Nombre = $_.Nombre } })
@@ -1185,7 +1235,7 @@ function Show-SysVanguardGui {
             return $total
         }
 
-        & $StartBackgroundWork "> REVIRTIENDO $($seleccionados.Count) AJUSTE(S)..." $workerUndo @{ Items = $itemsPayload } $false {
+        & $StartBackgroundWork "Revirtiendo $($seleccionados.Count) ajuste(s)..." $workerUndo @{ Items = $itemsPayload } $false {
             param($OutResult, $ErrMsg)
             & $RefreshTweaksUi
             & $RefreshPanelUi
@@ -1194,8 +1244,8 @@ function Show-SysVanguardGui {
     })
 
     $BtnRevertirTodo.Add_Click({
-        $msg = "Esta accion desactivara TODOS los perfiles y restaurara los valores originales de Registro y Servicios.`n`n¿Confirmas la reversion total?"
-        $res = [System.Windows.MessageBox]::Show($msg, "Reversion Total de Emergencia", 'YesNo', 'Warning')
+        $msg = "Esta acción restaurará todos los ajustes aplicados por SysVanguard a sus valores originales de Windows.`n`n¿Confirmas la reversión total?"
+        $res = [System.Windows.MessageBox]::Show($msg, "Revertir todo a original", 'YesNo', 'Warning')
         if ($res -ne 'Yes') { return }
 
         $workerUndoAll = {
@@ -1213,15 +1263,15 @@ function Show-SysVanguardGui {
             }
         }
 
-        & $StartBackgroundWork "> EJECUTANDO REVERSION TOTAL..." $workerUndoAll @{} $false {
+        & $StartBackgroundWork "Restaurando valores originales..." $workerUndoAll @{} $false {
             param($OutResult, $ErrMsg)
             & $RefreshTweaksUi
             & $RefreshPanelUi
-            [System.Windows.MessageBox]::Show("Todos los perfiles fueron revertidos al estado original.", "SysVanguard", 'OK', 'Information') | Out-Null
+            [System.Windows.MessageBox]::Show("Todos los ajustes fueron restaurados a su estado original.", "SysVanguard", 'OK', 'Information') | Out-Null
         }
     })
 
-    # Vista 3: Software (WinGet) - Kits cargados dinamicamente en $RefreshSoftwareUi
+    # Vista 4: Software (WinGet)
     if ($TxtBuscarSoftware)    { $TxtBuscarSoftware.Add_TextChanged($ApplySoftwareFilter) }
     if ($CmbCategoriaSoftware) { $CmbCategoriaSoftware.Add_SelectionChanged($ApplySoftwareFilter) }
     $BtnSwSelNinguno.Add_Click({
@@ -1232,7 +1282,7 @@ function Show-SysVanguardGui {
     })
     $BtnRefrescarSoftware.Add_Click({
         & $RefreshSoftwareUi
-        $TxtStatusBar.Text = "> CATALOGO WINGET SINCRONIZADO."
+        $TxtStatusBar.Text = "Catálogo de programas actualizado."
     })
 
     $RunSoftwareBatch = {
@@ -1241,7 +1291,7 @@ function Show-SysVanguardGui {
             [string]$ActionMode
         )
         if (-not (Test-WingetAvailable)) {
-            [System.Windows.MessageBox]::Show("Microsoft WinGet no esta disponible en este equipo.", "WinGet no encontrado", 'OK', 'Warning') | Out-Null
+            [System.Windows.MessageBox]::Show("Microsoft WinGet no está disponible en este equipo.", "WinGet no encontrado", 'OK', 'Warning') | Out-Null
             return
         }
         $selSw = @($script:SoftwareCheckboxes.Values | Where-Object { $_.IsChecked -eq $true } | ForEach-Object { $_.Tag })
@@ -1249,37 +1299,81 @@ function Show-SysVanguardGui {
             [System.Windows.MessageBox]::Show("Marca al menos un programa primero.", "SysVanguard", 'OK', 'Information') | Out-Null
             return
         }
-        $verbUi = switch ($ActionMode) { 'install' { 'instalar' } 'upgrade' { 'actualizar' } 'uninstall' { 'DESINSTALAR' } }
+        $verbUi = switch ($ActionMode) { 'install' { 'instalar' } 'upgrade' { 'actualizar' } 'uninstall' { 'desinstalar' } }
         $iconUi = if ($ActionMode -eq 'uninstall') { 'Warning' } else { 'Question' }
         $nombresSw = ($selSw | ForEach-Object { " - $($_.Nombre) ($($_.Id))" }) -join "`n"
-        $res = [System.Windows.MessageBox]::Show("Se van a $verbUi de forma silenciosa los siguientes $($selSw.Count) programa(s) via WinGet:`n`n$nombresSw`n`n¿Continuar?", "Confirmar WinGet ($verbUi)", 'YesNo', $iconUi)
+        $res = [System.Windows.MessageBox]::Show("Se van a $verbUi los siguientes $($selSw.Count) programa(s):`n`n$nombresSw`n`n¿Continuar?", "Confirmar operación ($verbUi)", 'YesNo', $iconUi)
         if ($res -ne 'Yes') { return }
 
         $swPayload = @($selSw | ForEach-Object { @{ Id = $_.Id; Nombre = $_.Nombre } })
         $workerSw = {
             param($RootPath, $Cfg, $Queue)
+            Import-Module (Join-Path $RootPath "modules\Core\Storage.psm1") -Force -WarningAction SilentlyContinue
             Import-Module (Join-Path $RootPath "modules\Actions\Software.psm1") -Force -WarningAction SilentlyContinue
             $idx = 0
             $tot = $Cfg.Packages.Count
             $okCount = 0
+            $failures = [System.Collections.Generic.List[string]]::new()
             foreach ($pkg in $Cfg.Packages) {
                 $idx++
-                $Queue.Enqueue("WinGet [$($Cfg.Mode)] ($idx/$tot): $($pkg.Nombre)...")
+                $Queue.Enqueue("Procesando [$($Cfg.Mode)] ($idx/$tot): $($pkg.Nombre)...")
                 $r = switch ($Cfg.Mode) {
                     'install'   { Install-CuratedSoftware   -PackageId $pkg.Id }
                     'upgrade'   { Update-CuratedSoftware    -PackageId $pkg.Id }
                     'uninstall' { Uninstall-CuratedSoftware -PackageId $pkg.Id }
                 }
-                if ($r.Exito) { $okCount++ }
+                if ($r -and $r.Exito) {
+                    $okCount++
+                } else {
+                    $motivo = if ($r -and $r.Mensaje) { $r.Mensaje } else { "Operación fallida" }
+                    $failures.Add("$($pkg.Nombre): $motivo")
+                }
             }
-            return "$okCount de $tot"
+            return [PSCustomObject]@{
+                OkCount  = $okCount
+                Total    = $tot
+                Verb     = $Cfg.Verb
+                Failures = @($failures)
+            }
         }
 
-        & $StartBackgroundWork "> WINGET ($($verbUi.ToUpper())) // $($selSw.Count) PAQUETE(S)..." $workerSw @{ Packages = $swPayload; Mode = $ActionMode } $false {
+        & $StartBackgroundWork "Ejecutando WinGet ($verbUi $($selSw.Count) programa/s)..." $workerSw @{ Packages = $swPayload; Mode = $ActionMode; Verb = $verbUi } $false {
             param($OutResult, $ErrMsg)
             & $RefreshSoftwareUi
-            $resumenSw = if ($OutResult) { ($OutResult | Select-Object -Last 1) } else { "completado" }
-            [System.Windows.MessageBox]::Show("Proceso WinGet finalizado ($resumenSw completados correctamente).", "SysVanguard", 'OK', 'Information') | Out-Null
+            $summaryObj = if ($OutResult) { ($OutResult | Select-Object -Last 1) } else { $null }
+            if (-not $summaryObj) {
+                $TxtStatusBar.Text = "Error ejecutando operación WinGet."
+                [System.Windows.MessageBox]::Show("Ocurrió un error inesperado al ejecutar WinGet. $ErrMsg", "Error WinGet - SysVanguard", 'OK', 'Error') | Out-Null
+                return
+            }
+
+            $okN   = [int]$summaryObj.OkCount
+            $totN  = [int]$summaryObj.Total
+            $fails = @($summaryObj.Failures)
+            $vrb   = [string]$summaryObj.Verb
+
+            if ($fails.Count -eq 0) {
+                $TxtStatusBar.Text = "WinGet finalizado: $okN de $totN completados correctamente."
+                [System.Windows.MessageBox]::Show("Operación completada con éxito ($okN de $totN programa(s) procesados).", "SysVanguard", 'OK', 'Information') | Out-Null
+            } elseif ($okN -eq 0) {
+                $TxtStatusBar.Text = "Error al $vrb ($($fails.Count) fallo/s)."
+                $failTxt = ($fails | ForEach-Object { " - $_" }) -join "`n"
+                [System.Windows.MessageBox]::Show(
+                    "No se pudo $vrb $(if ($totN -eq 1) { 'el programa seleccionado' } else { 'ninguno de los programas seleccionados' }):`n`n$failTxt",
+                    "Error al $vrb - SysVanguard",
+                    'OK',
+                    'Error'
+                ) | Out-Null
+            } else {
+                $TxtStatusBar.Text = "Completado con errores ($okN exitosos, $($fails.Count) fallidos)."
+                $failTxt = ($fails | ForEach-Object { " - $_" }) -join "`n"
+                [System.Windows.MessageBox]::Show(
+                    "Operación completada parcialmente ($okN de $totN exitosos).`n`nNo se pudieron procesar $($fails.Count) programa(s):`n$failTxt",
+                    "Advertencia WinGet - SysVanguard",
+                    'OK',
+                    'Warning'
+                ) | Out-Null
+            }
         }
     }
 
@@ -1288,8 +1382,18 @@ function Show-SysVanguardGui {
     $BtnDesinstalarSoftware.Add_Click({ & $RunSoftwareBatch 'uninstall' })
 
     $BtnRefrescarHist.Add_Click({ & $RefreshHistoryUi })
-    if ($BtnAbrirReportes) {
-        $BtnAbrirReportes.Add_Click({
+
+    # --- Menu Unificado: Opciones / Herramientas ---
+    if ($BtnHerramientas -and $MenuHerramientas) {
+        $BtnHerramientas.Add_Click({
+            $MenuHerramientas.PlacementTarget = $BtnHerramientas
+            $MenuHerramientas.Placement = [System.Windows.Controls.Primitives.PlacementMode]::Bottom
+            $MenuHerramientas.IsOpen = $true
+        })
+    }
+
+    if ($MenuAbrirReportes) {
+        $MenuAbrirReportes.Add_Click({
             $desktopDir = [Environment]::GetFolderPath('Desktop')
             if (-not $desktopDir -or -not (Test-Path -LiteralPath $desktopDir)) {
                 $desktopDir = Join-Path $env:USERPROFILE 'Desktop'
@@ -1304,46 +1408,56 @@ function Show-SysVanguardGui {
         })
     }
 
-    if ($BtnPanelUbicacion) {
-        $BtnPanelUbicacion.Add_Click({
-            $locs = if (Get-Command Get-SysVanguardLocations -ErrorAction SilentlyContinue) { Get-SysVanguardLocations } else {
-                @{ ProgramaDir = $rootDir; DatosDir = (Join-Path $env:ProgramData 'SondeoPC'); ReportesDir = [Environment]::GetFolderPath('Desktop') }
+    if ($MenuAbrirCarpetaReportes) {
+        $MenuAbrirCarpetaReportes.Add_Click({
+            $desktopDir = [Environment]::GetFolderPath('Desktop')
+            if (-not $desktopDir -or -not (Test-Path -LiteralPath $desktopDir)) {
+                $desktopDir = Join-Path $env:USERPROFILE 'Desktop'
             }
-            $infoUbicacion = @(
-                "SysVanguard NO instala servicios en segundo plano, NO agrega tareas al arranque y NO crea claves propias de instalacion en el Registro.",
-                "",
-                "Archivos utilizados en este equipo:",
-                "1. Programa: $($locs.ProgramaDir)",
-                "2. Historial y respaldos de ajustes: $($locs.DatosDir)",
-                "3. Reportes HTML generados: $($locs.ReportesDir)\sysvanguard-*.html",
-                "",
-                "Puedes abrir estas carpetas o eliminar SysVanguard sin dejar rastro desde la pestaña '05 ARCHIVO'."
-            ) -join "`n"
-            [System.Windows.MessageBox]::Show($infoUbicacion, "Ubicacion de Archivos - SysVanguard", 'OK', 'Information') | Out-Null
+            if (Test-Path -LiteralPath $desktopDir) {
+                Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$desktopDir`""
+            }
         })
     }
 
-    if ($BtnAbrirCarpetaApp) {
-        $BtnAbrirCarpetaApp.Add_Click({
+    if ($MenuAbrirCarpetaApp) {
+        $MenuAbrirCarpetaApp.Add_Click({
             if (Test-Path -LiteralPath $rootDir) {
                 Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$rootDir`""
             }
         })
     }
 
-    if ($BtnAbrirCarpetaDatos) {
-        $BtnAbrirCarpetaDatos.Add_Click({
+    if ($MenuAbrirCarpetaDatos) {
+        $MenuAbrirCarpetaDatos.Add_Click({
             $dDir = if (Get-Command Get-SysVanguardDataDir -ErrorAction SilentlyContinue) { Get-SysVanguardDataDir } else { Join-Path $env:ProgramData 'SondeoPC' }
             if (Test-Path -LiteralPath $dDir) {
                 Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$dDir`""
             } else {
-                [System.Windows.MessageBox]::Show("La carpeta de datos ($dDir) aun no existe en este equipo.", "SysVanguard", 'OK', 'Information') | Out-Null
+                [System.Windows.MessageBox]::Show("La carpeta de datos ($dDir) aún no existe en este equipo.", "SysVanguard", 'OK', 'Information') | Out-Null
             }
         })
     }
 
-    if ($BtnEliminarSinRastro) {
-        $BtnEliminarSinRastro.Add_Click({
+    if ($MenuUbicacionArchivos) {
+        $MenuUbicacionArchivos.Add_Click({
+            $locs = if (Get-Command Get-SysVanguardLocations -ErrorAction SilentlyContinue) { Get-SysVanguardLocations } else {
+                @{ ProgramaDir = $rootDir; DatosDir = (Join-Path $env:ProgramData 'SondeoPC'); ReportesDir = [Environment]::GetFolderPath('Desktop') }
+            }
+            $infoUbicacion = @(
+                "SysVanguard no instala servicios en segundo plano, no se agrega al inicio de Windows y no crea claves propias en el Registro.",
+                "",
+                "Rutas utilizadas en este equipo:",
+                "1. Programa: $($locs.ProgramaDir)",
+                "2. Historial y respaldos de ajustes: $($locs.DatosDir)",
+                "3. Reportes HTML generados: $($locs.ReportesDir)\sysvanguard-*.html"
+            ) -join "`n"
+            [System.Windows.MessageBox]::Show($infoUbicacion, "Ubicación de archivos - SysVanguard", 'OK', 'Information') | Out-Null
+        })
+    }
+
+    if ($MenuEliminarSinRastro) {
+        $MenuEliminarSinRastro.Add_Click({
             if ($script:BgTask.Busy) {
                 [System.Windows.MessageBox]::Show("Espera a que termine la tarea actual antes de desinstalar.", "SysVanguard", 'OK', 'Warning') | Out-Null
                 return
@@ -1358,20 +1472,20 @@ function Show-SysVanguardGui {
             } else { @() }
 
             $msgConfirm = @(
-                "Esta accion eliminara SysVanguard y sus archivos locales sin dejar rastro:",
+                "Esta acción eliminará SysVanguard y sus archivos locales sin dejar rastro:",
                 " - Carpeta instalada: $($locs.ProgramFilesDir)",
                 " - Datos e historial: $($locs.DatosDir)",
                 "",
-                "¿Deseas continuar con la desinstalacion limpia?"
+                "¿Deseas continuar con la desinstalación limpia?"
             ) -join "`n"
-            if ([System.Windows.MessageBox]::Show($msgConfirm, "Borrar SysVanguard sin Rastro", 'YesNo', 'Warning') -ne 'Yes') {
+            if ([System.Windows.MessageBox]::Show($msgConfirm, "Desinstalar SysVanguard sin rastro", 'YesNo', 'Warning') -ne 'Yes') {
                 return
             }
 
             if ($actCount -gt 0) {
                 $revChoice = [System.Windows.MessageBox]::Show(
-                    "Hay $actCount ajuste(s) aplicados actualmente en este equipo.`n`n¿Deseas revertirlos a los valores originales de Windows antes de borrar los respaldos?`n(Si = Revertir primero | No = Mantener ajustes aplicados | Cancelar = Abortar)",
-                    "Ajustes Activos Detectados",
+                    "Hay $actCount ajuste(s) aplicados actualmente en este equipo.`n`n¿Deseas revertirlos a los valores originales de Windows antes de borrar los respaldos?`n(Sí = Revertir primero | No = Mantener ajustes aplicados | Cancelar = Abortar)",
+                    "Ajustes activos detectados",
                     'YesNoCancel',
                     'Question'
                 )
@@ -1389,7 +1503,7 @@ function Show-SysVanguardGui {
             $borrarReportes = $false
             if ($repsList.Count -gt 0) {
                 $repChoice = [System.Windows.MessageBox]::Show(
-                    "Se encontraron $($repsList.Count) reporte(s) HTML en el Escritorio.`n`n¿Deseas eliminarlos tambien? (Elige 'No' si quieres conservarlos para el cliente).",
+                    "Se encontraron $($repsList.Count) reporte(s) HTML en el Escritorio.`n`n¿Deseas eliminarlos también? (Elige 'No' si quieres conservarlos).",
                     "Reportes en Escritorio",
                     'YesNo',
                     'Question'
@@ -1398,7 +1512,7 @@ function Show-SysVanguardGui {
             }
 
             [void](Remove-SysVanguardTraces -IncludeReports:$borrarReportes -ScheduleProgramRemoval)
-            [System.Windows.MessageBox]::Show("Datos locales eliminados correctamente. La ventana se cerrara para completar la limpieza final.", "SysVanguard", 'OK', 'Information') | Out-Null
+            [System.Windows.MessageBox]::Show("Datos locales eliminados correctamente. La ventana se cerrará para completar la limpieza final.", "SysVanguard", 'OK', 'Information') | Out-Null
             $window.Close()
         })
     }
@@ -1410,7 +1524,7 @@ function Show-SysVanguardGui {
             if (-not $selItem) { return }
             $chosen = if ($selItem -is [System.Windows.Controls.ComboBoxItem]) { [string]$selItem.Content } else { [string]$selItem }
             $normChosen = Set-GuiTheme -Window $window -ThemeName $chosen
-            if ($TxtStatusBar) { $TxtStatusBar.Text = "> TEMA GUI: $($normChosen.ToUpper())" }
+            if ($TxtStatusBar) { $TxtStatusBar.Text = "Tema activo: $normChosen" }
         })
     }
 

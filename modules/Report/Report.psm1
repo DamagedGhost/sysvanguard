@@ -26,11 +26,11 @@ function Encode-HtmlText {
 
 function Get-ReportBranding {
     $defaults = @{
-        NombreServicio = 'SysVanguard - Soporte y Mantenimiento Tecnico'
-        Subtitulo      = 'Informe Tecnico de Diagnostico, Seguridad y Rendimiento'
+        NombreServicio = 'SysVanguard - Informe de Diagnostico del Sistema'
+        Subtitulo      = 'Estado de hardware, seguridad, inicio y rendimiento en Windows'
         Contacto       = ''
-        NotaPie        = 'Documento generado de forma automatizada. Para guardar como PDF presione Ctrl + P en su navegador.'
-        Tema           = 'Archivo'
+        NotaPie        = 'Informe generado automaticamente. Para guardar como PDF presione Ctrl + P en su navegador.'
+        Tema           = 'Estandar'
         TemaGui        = 'Sistema'
     }
     $candidatos = @(
@@ -50,11 +50,7 @@ function Get-ReportBranding {
             } catch {}
         }
     }
-    if ($defaults.Tema -match '^(?i)ghost$') {
-        $defaults.Tema = 'Ghost'
-    } else {
-        $defaults.Tema = 'Archivo'
-    }
+    $defaults.Tema = 'Estandar'
     if ($defaults.TemaGui -match '^(?i)oscuro$') {
         $defaults.TemaGui = 'Oscuro'
     } elseif ($defaults.TemaGui -match '^(?i)claro$') {
@@ -176,16 +172,10 @@ function Format-SegmentedBar {
         [int]$TotalSegments = 14,
         [string]$VariantClass = 'bar-after'
     )
-    $clamped = [math]::Min(100.0, [math]::Max(0.0, $Percent))
-    $onCount = [int][math]::Round(($clamped / 100.0) * $TotalSegments)
-    if ($clamped -gt 0 -and $onCount -eq 0) { $onCount = 1 }
-    $offCount = [math]::Max(0, $TotalSegments - $onCount)
-    $onChar  = [char]0x25AE
-    $offChar = [char]0x25AF
-    $onStr   = if ($onCount -gt 0) { ([string]$onChar) * $onCount } else { '' }
-    $offStr  = if ($offCount -gt 0) { ([string]$offChar) * $offCount } else { '' }
+    $clamped = [math]::Round([math]::Min(100.0, [math]::Max(0.0, $Percent)), 1)
+    $pctInvariant = $clamped.ToString([System.Globalization.CultureInfo]::InvariantCulture)
     $safeVar = ($VariantClass -replace '[^a-zA-Z0-9_\-]', '')
-    return "<span class='seg-bar $safeVar' aria-hidden='true'><span class='seg-on'>$onStr</span><span class='seg-off'>$offStr</span></span>"
+    return "<span class='meter-track $safeVar' aria-hidden='true'><span class='meter-fill' style='width:$($pctInvariant)%'></span></span>"
 }
 
 function New-ReportSection {
@@ -203,7 +193,7 @@ function New-ReportSection {
     $grpHtml   = if ($Group) { "<div class='sec-group'>$(Encode-HtmlText $Group)</div>`n  " } else { "" }
     return @"
 <section id="$cleanId" class="report-sec" tabindex="-1">
-  $grpHtml<h2><span class="sec-num">$safeNum //</span> $safeTitle</h2>
+  $grpHtml<h2><span class="sec-num">$safeNum.</span> $safeTitle</h2>
   <div class="sec-body">
 $Body
   </div>
@@ -444,9 +434,6 @@ function Show-ConsoleComparison($historyPath) {
 function New-HtmlReport($data, $historyPath, $scriptVersion, [switch]$NoOpen, [string]$Tema = "") {
     Write-Host "`n=== Generando reporte HTML ===" -ForegroundColor Cyan
     $branding = Get-ReportBranding
-    $temaRaw = if ($Tema) { $Tema } else { $branding.Tema }
-    $temaEfectivo = if ($temaRaw -match '^(?i)ghost$') { 'Ghost' } else { 'Archivo' }
-    $esGhost = ($temaEfectivo -eq 'Ghost')
     $desktopPath = [Environment]::GetFolderPath('Desktop')
     if (-not $desktopPath -or -not (Test-Path -LiteralPath $desktopPath)) {
         $desktopPath = Join-Path $env:USERPROFILE 'Desktop'
@@ -552,9 +539,9 @@ function New-HtmlReport($data, $historyPath, $scriptVersion, [switch]$NoOpen, [s
 
     $veredictoCards = ($resumenOrdenado | ForEach-Object {
         $tagEstado = switch ($_.Clase) {
-            'ok'    { '[ OK ]' }
-            'warn'  { '[ WARN ]' }
-            default { '[ FAIL ]' }
+            'ok'    { 'Correcto' }
+            'warn'  { 'Aviso' }
+            default { 'Alerta' }
         }
         $modName = if ($_.ContainsKey('Modulo') -and $_.Modulo) { $_.Modulo } else { 'GENERAL' }
         @"
@@ -567,10 +554,8 @@ function New-HtmlReport($data, $historyPath, $scriptVersion, [switch]$NoOpen, [s
 
     $veredictoBody = if ($resumen.Count -gt 0) {
         "<div class='verdict-grid'>`n$veredictoCards`n</div>"
-    } elseif ($esGhost) {
-        "<p class='badge-neutral'>SIN REGISTROS DE VERIFICACION EN ESTA CORRIDA</p>"
     } else {
-        "<p class='badge-neutral'>Sin modulos de verificacion ejecutados en esta corrida.</p>"
+        "<p class='badge-neutral'>Sin módulos de verificación ejecutados en esta corrida.</p>"
     }
 
     # ---------- Secciones estructuradas con New-ReportSection ----------
@@ -587,7 +572,7 @@ function New-HtmlReport($data, $historyPath, $scriptVersion, [switch]$NoOpen, [s
         $secState.Nav.Add([PSCustomObject]@{ Id = $Id; Number = $numStr; Title = $Title; Group = $Group })
     }
 
-    & $AddSection 'sec-veredicto' 'VEREDICTO' $veredictoBody ''
+    & $AddSection 'sec-veredicto' 'Resumen de estado' $veredictoBody ''
 
     $history = @(Get-HistoryEntries $historyPath)
     $comparaciones = @(Get-ComparisonData $history)
@@ -650,7 +635,7 @@ $barrasHtml
   $($filasComp -join "`n  ")
 </table>
 "@
-        & $AddSection 'sec-comparativa' 'ANTES / AHORA' $compBody ''
+        & $AddSection 'sec-comparativa' 'Comparativa (Antes vs. Ahora)' $compBody ''
     }
 
     # --- DOMINIO: HARDWARE ---
@@ -659,7 +644,7 @@ $barrasHtml
         $driversHtml = if ($data.Hardware.ProblemDevices -and @($data.Hardware.ProblemDevices).Count -gt 0) {
             "<h3>Dispositivos y Drivers con aviso en Administrador de Dispositivos</h3>`n$(ConvertTo-ReportTable ($data.Hardware.ProblemDevices | Select-Object Dispositivo, Clase, CodigoError, Estado))`n"
         } else {
-            "<h3>Dispositivos y Drivers</h3>`n<p class='badge-ok'>[ OK ] Todos los dispositivos PnP reportan funcionamiento correcto (Codigo 0).</p>`n"
+            "<h3>Dispositivos y Drivers</h3>`n<p class='badge-ok'>Correcto: todos los dispositivos PnP reportan funcionamiento normal (Código 0).</p>`n"
         }
         $hwBody = "<h3>Discos fisicos y fiabilidad SMART</h3>`n$(ConvertTo-ReportTable $data.Hardware.Disks)`n<h3>Espacio en unidades logicas</h3>`n$(ConvertTo-ReportTable $data.Hardware.LogicalDisks)`n$driversHtml$tempHtml<p>Estado de bateria: $(Encode-HtmlText $data.Hardware.BatteryStatus)</p>"
         & $AddSection 'sec-hardware' 'Hardware, SMART y Drivers' $hwBody 'HARDWARE'
@@ -716,7 +701,7 @@ $topProcsHtml
             [void]$sbDef.Append('</table>')
             "<div class='table-wrap' tabindex='0' role='region' aria-label='Tabla de amenazas Defender'>`n$($sbDef.ToString())`n</div>"
         } else {
-            "<p class='badge-ok'>[ OK ] Sin amenazas activas detectadas.</p>"
+            "<p class='badge-ok'>Correcto: sin amenazas activas detectadas.</p>"
         }
         $sigUpdated = if ($data.Defender.Status -and $data.Defender.Status.AntivirusSignatureLastUpdated) { Encode-HtmlText $data.Defender.Status.AntivirusSignatureLastUpdated } else { "N/D" }
         $defBody = "<p>Firmas actualizadas: $sigUpdated</p>`n<p>Resultado del scan: $(Encode-HtmlText $data.Defender.Resultado)</p>`n<p>Amenazas activas: $($threatsList.Count)</p>`n$threatsHtml"
@@ -783,11 +768,11 @@ $(ConvertTo-ReportTable $persAll)
 
         $hostsHtml = if ($totalHosts -gt 0) {
             $extBadgeHtml = if ($hostsExtCount -ge 3) {
-                "<span class='badge-fail'>[ FAIL ] Redirecciones a IPs externas: $hostsExtCount</span>"
+                "<span class='badge-fail'>Alerta · Redirecciones a IPs externas: $hostsExtCount</span>"
             } elseif ($hostsExtCount -gt 0) {
-                "<span class='badge-warn'>[ WARN ] Redirecciones a IPs externas: $hostsExtCount</span>"
+                "<span class='badge-warn'>Aviso · Redirecciones a IPs externas: $hostsExtCount</span>"
             } else {
-                "<span class='badge-ok'>[ OK ] Redirecciones a IPs externas: 0</span>"
+                "<span class='badge-ok'>Correcto · Redirecciones a IPs externas: 0</span>"
             }
             $hostsSummaryHtml = "<p>Bloqueos locales (<code>0.0.0.0</code> / <code>127.0.0.1</code>): <strong>$hostsLocalCount</strong> &middot; $extBadgeHtml</p>"
             $hostsTableHtml = if ($hostsNormalized.Count -gt 0) {
@@ -808,17 +793,15 @@ $hostsTableHtml
 </details>
 "@
         } else {
-            "<p class='badge-ok'>[ OK ] Archivo hosts limpio (sin redirecciones personalizadas).</p>"
+            "<p class='badge-ok'>Correcto: archivo hosts limpio (sin redirecciones personalizadas).</p>"
         }
         $nicsHtml = if ($net.Adaptadores -and $net.Adaptadores.Count -gt 0) {
             ConvertTo-ReportTable $net.Adaptadores
-        } elseif ($esGhost) {
-            "<p class='badge-neutral'>SIN ADAPTADORES IPV4 ACTIVOS</p>"
         } else {
             "<p>No se detectaron adaptadores con IPv4 activa.</p>"
         }
         $safeProxy = Encode-HtmlText $net.ProxyDetalle
-        $proxyBadge = if ($net.ProxyActivo) { "<span class='badge-warn'>[ WARN ] $safeProxy</span>" } else { "<span class='badge-ok'>[ OK ] $safeProxy</span>" }
+        $proxyBadge = if ($net.ProxyActivo) { "<span class='badge-warn'>Aviso · $safeProxy</span>" } else { "<span class='badge-ok'>Correcto · $safeProxy</span>" }
         $netBody = "<p>Proxy del sistema: $proxyBadge</p>`n<h3>Redirecciones en archivo hosts ($(Encode-HtmlText $totalHosts))</h3>`n$hostsHtml`n<h3>Adaptadores de red y servidores DNS</h3>`n$nicsHtml"
         & $AddSection 'sec-red' 'Red, DNS, Proxy y archivo hosts' $netBody 'SEGURIDAD'
     }
@@ -834,51 +817,51 @@ $hostsTableHtml
         if ($st.PSObject.Properties['TiempoArranqueSeg'] -and $null -ne $st.TiempoArranqueSeg) {
             $bSecSt = [double]$st.TiempoArranqueSeg
             if ($bSecSt -le 30) {
-                $bootBadge  = "<span class='badge-ok'>[ OK ] Rapido</span>"
+                $bootBadge  = "<span class='badge-ok'>Rápido</span>"
             } elseif ($bSecSt -le 60) {
                 $bootRowCls = 'row-warn'
-                $bootBadge  = "<span class='badge-warn'>[ WARN ] Moderado (&gt; 30 s)</span>"
+                $bootBadge  = "<span class='badge-warn'>Moderado (&gt; 30 s)</span>"
             } else {
                 $bootRowCls = 'row-fail'
-                $bootBadge  = "<span class='badge-fail'>[ FAIL ] Lento (&gt; 60 s)</span>"
+                $bootBadge  = "<span class='badge-fail'>Lento (&gt; 60 s)</span>"
             }
         }
 
         $rebPending = ($st.PSObject.Properties['RebootPendingBool'] -and [bool]$st.RebootPendingBool) -or ([string]$st.ReinicioPendiente -match '^(?i)SI\b')
         $rebRowCls  = if ($rebPending) { 'row-warn' } else { '' }
-        $rebBadge   = if ($rebPending) { "<span class='badge-warn'>[ WARN ] Reinicio requerido</span>" } else { "<span class='badge-ok'>[ OK ] Al dia</span>" }
+        $rebBadge   = if ($rebPending) { "<span class='badge-warn'>Reinicio requerido</span>" } else { "<span class='badge-ok'>Al día</span>" }
 
         $bsodCntSt  = if ($st.PSObject.Properties['BsodCount30d'] -and $null -ne $st.BsodCount30d) { [int]$st.BsodCount30d } elseif ([string]$st.PantallazosBSOD -match '^(?i)ALERTA') { 1 } else { 0 }
         $bsodRowCls = if ($bsodCntSt -gt 0) { 'row-fail' } else { '' }
-        $bsodBadge  = if ($bsodCntSt -gt 0) { "<span class='badge-fail'>[ FAIL ] $bsodCntSt BSOD recientes</span>" } else { "<span class='badge-ok'>[ OK ] Estable</span>" }
+        $bsodBadge  = if ($bsodCntSt -gt 0) { "<span class='badge-fail'>$bsodCntSt BSOD recientes</span>" } else { "<span class='badge-ok'>Estable</span>" }
 
         $dismSysSt  = Resolve-DismIntegrityStatus -IntegridadImagen $st.IntegridadImagen
         $dismRowCls = switch ($dismSysSt) { 'warn' { 'row-warn' } 'fail' { 'row-fail' } default { '' } }
         $dismBadge  = switch ($dismSysSt) {
-            'ok'    { "<span class='badge-ok'>[ OK ] Sana</span>" }
-            'warn'  { "<span class='badge-warn'>[ WARN ] Corrupcion reparable</span>" }
-            default { "<span class='badge-fail'>[ FAIL ] Corrupcion / Error DISM</span>" }
+            'ok'    { "<span class='badge-ok'>Sana</span>" }
+            'warn'  { "<span class='badge-warn'>Corrupción reparable</span>" }
+            default { "<span class='badge-fail'>Corrupción / Error DISM</span>" }
         }
 
         $blActivo   = ([string]$st.BitLockerSistema -match '^(?i)ACTIVO')
         $blAlerta   = ([string]$st.BitLockerSistema -match '^(?i)(BLOQUEADO|SUSPENDIDO)')
         $blRowCls   = if ($blActivo -or $blAlerta) { 'row-warn' } else { '' }
         $blBadge    = if ($blActivo) {
-            "<span class='badge-warn'>[ WARN ] Resguardar clave de recuperacion</span>"
+            "<span class='badge-warn'>Resguardar clave de recuperación</span>"
         } elseif ($blAlerta) {
-            "<span class='badge-warn'>[ WARN ] Revisar estado BitLocker</span>"
+            "<span class='badge-warn'>Revisar estado BitLocker</span>"
         } else {
-            "<span class='badge-ok'>[ OK ] Sin cifrado activo</span>"
+            "<span class='badge-ok'>Sin cifrado activo</span>"
         }
 
         $actStr     = [string]$st.Activacion
         $actRowCls  = if ($actStr -eq 'Activado') { '' } elseif ($actStr -eq 'Desconocido') { 'row-warn' } else { 'row-fail' }
         $actBadge   = if ($actStr -eq 'Activado') {
-            "<span class='badge-ok'>[ OK ] Activado</span>"
+            "<span class='badge-ok'>Activado</span>"
         } elseif ($actStr -eq 'Desconocido') {
-            "<span class='badge-warn'>[ WARN ] Desconocido</span>"
+            "<span class='badge-warn'>Desconocido</span>"
         } else {
-            "<span class='badge-fail'>[ FAIL ] No activado</span>"
+            "<span class='badge-fail'>No activado</span>"
         }
 
         $uptimeVal  = if ($null -ne $st.UptimeDias) { "$($st.UptimeDias) dias" } else { "N/D" }
@@ -919,7 +902,7 @@ $hostsTableHtml
                 $evInner
             }
         } else {
-            "<p class='badge-ok'>[ OK ] No se registraron eventos criticos en los ultimos 7 dias.</p>"
+            "<p class='badge-ok'>Correcto: no se registraron eventos críticos en los últimos 7 días.</p>"
         }
         & $AddSection 'sec-eventos' 'Errores criticos (agrupados por causa)' $evHtml 'SISTEMA'
     }
@@ -972,228 +955,409 @@ $(ConvertTo-ReportTable $data.Programs)
     $navHtml = $navBuilder.ToString()
     $secciones = $secState.Html.ToString()
 
-    $safeTema        = Encode-HtmlText $temaEfectivo
-    $safeColorScheme = if ($esGhost) { 'dark' } else { 'light' }
-    $ambientLogHtml  = if ($esGhost) { "`n  <p class=`"ambient-log`">&gt; SYSVANGUARD // TELEMETRIA Y DIAGNOSTICO DE SISTEMA</p>" } else { "" }
-    $navTitleHtml    = if ($esGhost) { "INDICE // 01-$('{0:D2}' -f $secState.Num)" } else { "Indice de secciones" }
-
     $safeBrandTitle = Encode-HtmlText $branding.NombreServicio
     $safeBrandSub   = Encode-HtmlText $branding.Subtitulo
-    $safeContacto   = if ($branding.Contacto) { " &middot; Contacto: <strong>$(Encode-HtmlText $branding.Contacto)</strong>" } else { "" }
+    $safeContactoTr = if ($branding.Contacto) { "`n      <tr><td class='meta-k'>CONTACTO</td><td class='meta-v'>$(Encode-HtmlText $branding.Contacto)</td></tr>" } else { "" }
+    $safeSoTr       = if ($data.Contains('SystemState') -and $null -ne $data.SystemState -and $data.SystemState.SO) {
+        $soTxt = "$($data.SystemState.SO) (Build $($data.SystemState.Build))"
+        "`n      <tr><td class='meta-k'>SISTEMA OPERATIVO</td><td class='meta-v'>$(Encode-HtmlText $soTxt)</td></tr>"
+    } else { "" }
     $safeNotaPie    = Encode-HtmlText $branding.NotaPie
     $safeEtiqueta   = Encode-HtmlText $etiquetaReporte
     $safeMachine    = Encode-HtmlText $env:COMPUTERNAME
     $safeVersion    = Encode-HtmlText $scriptVersion
     $safeHistPath   = Encode-HtmlText $historyPath
+    $safeReportTime = Get-Date -Format 'dd/MM/yyyy HH:mm:ss'
 
     $html = @"
 <!DOCTYPE html>
-<html lang="es" data-theme="$safeTema">
+<html lang="es" data-theme="Estandar">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="color-scheme" content="$safeColorScheme">
+<meta name="color-scheme" content="light">
 <title>$safeBrandTitle [$safeEtiqueta] - $(Get-Date -Format 'dd/MM/yyyy HH:mm')</title>
 <style>
-  :root, html[data-theme="Ghost"] {
-    color-scheme: dark;
-    --font-serif: Georgia, 'Times New Roman', serif;
-    --font-ui: Bahnschrift, 'Segoe UI', Arial, sans-serif;
-    --font-mono: Consolas, 'Courier New', monospace;
-    --bg: #1B1A17;
-    --bgDeep: #141310;
-    --panel: #24221E;
-    --panel2: #2C2A25;
-    --line: #3E3B33;
-    --lineSubtle: #333029;
-    --ink: #D8D2BE;
-    --inkDim: #948E7B;
-    --gold: #BFA46A;
-    --accent: #BFA46A;
-    --ok: #8FA06A;
-    --okBg: #23281C;
-    --warn: #D1A24A;
-    --warnBg: #2E2618;
-    --bad: #C4553B;
-    --badInk: #E07A5F;
-    --badBg: #2D1C18;
-    --info: #7F9AA0;
-    --scanline: rgba(216, 210, 190, 0.035);
-  }
-  html[data-theme="Archivo"] {
+  :root {
     color-scheme: light;
-    --bg: #F6F7F9;
-    --bgDeep: #ECEFF3;
+    --font-ui: "Segoe UI", -apple-system, BlinkMacSystemFont, Tahoma, Arial, sans-serif;
+    --font-mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+    --bg: #FFFFFF;
     --panel: #FFFFFF;
-    --panel2: #F8F9FB;
-    --line: #D4D8DF;
-    --lineSubtle: #E4E7EC;
-    --ink: #181B20;
-    --inkDim: #59616E;
-    --gold: #2C3E50;
-    --accent: #2C3E50;
-    --ok: #1E6B3A;
-    --okBg: #EAF6EE;
-    --warn: #8A5300;
-    --warnBg: #FFF6D6;
-    --bad: #C92A2A;
-    --badInk: #9B1C1C;
-    --badBg: #FDECEC;
-    --info: #1F5E8A;
-    --scanline: transparent;
+    --panel2: #F7F8FA;
+    --line: #E0E4EA;
+    --lineSubtle: #ECEFF4;
+    --ink: #1B1B1B;
+    --inkDim: #5F6773;
+    --accent: #0067C0;
+    --accentSoft: #EEF5FC;
+    --ok: #107C10;
+    --okBg: #EFF8EF;
+    --warn: #9D5D00;
+    --warnBg: #FFF8E6;
+    --bad: #C42B1C;
+    --badInk: #A4262C;
+    --badBg: #FDF2F2;
   }
-  html[data-theme="Archivo"] body { background-image: none; }
-  html[data-theme="Archivo"] h1,
-  html[data-theme="Archivo"] h2 { font-family: var(--font-ui); letter-spacing: 0.03em; }
-  ::selection { background: var(--gold); color: var(--bg); }
-  body { font-family: var(--font-ui); background: var(--bg); color: var(--ink); margin: 0; padding: 1.5rem 2rem; line-height: 1.45; }
-  .ambient-log { font-family: var(--font-mono); font-size: 0.75rem; color: var(--gold); letter-spacing: 0.1em; margin: 0 0 0.4rem 0; }
-  .report-header { position: relative; background: var(--panel); border: 1px solid var(--line); padding: 1.25rem 1.5rem; margin-bottom: 1.5rem; }
-  .corner { position: absolute; width: 10px; height: 10px; border-color: var(--gold); border-style: solid; pointer-events: none; }
-  .corner.tl { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
-  .corner.tr { top: -1px; right: -1px; border-width: 2px 2px 0 0; }
-  .corner.bl { bottom: -1px; left: -1px; border-width: 0 0 2px 2px; }
-  .corner.br { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
-  h1 { font-family: var(--font-serif); color: var(--ink); text-transform: uppercase; letter-spacing: 0.12em; font-size: 1.55rem; margin: 0 0 0.3rem 0; }
-  .subtitle { color: var(--inkDim); margin: 0 0 0.65rem 0; font-size: 0.96rem; letter-spacing: 0.04em; }
-  .meta-line { font-family: var(--font-mono); font-size: 0.85rem; color: var(--inkDim); margin: 0; }
-  .meta-line strong { color: var(--ink); }
-  .report-shell { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 1.5rem; align-items: start; }
-  .nav-rail { position: sticky; top: 1.25rem; max-height: calc(100vh - 2.5rem); overflow-y: auto; background: var(--panel); border: 1px solid var(--line); padding: 0.75rem; scroll-target-group: auto; }
-  .nav-rail-title { font-family: var(--font-mono); font-size: 0.75rem; font-weight: 700; color: var(--gold); letter-spacing: 0.1em; text-transform: uppercase; padding-bottom: 0.45rem; border-bottom: 1px solid var(--line); margin-bottom: 0.4rem; }
-  .nav-group { font-family: var(--font-mono); font-size: 0.72rem; color: var(--inkDim); text-transform: uppercase; letter-spacing: 0.08em; margin: 0.75rem 0 0.25rem 0; padding-top: 0.35rem; border-top: 1px solid var(--lineSubtle); }
-  .nav-group:first-of-type { margin-top: 0.35rem; border-top: none; padding-top: 0; }
-  .nav-rail a { display: block; padding: 4px 6px; margin: 2px 0; font-size: 0.82rem; color: var(--ink); text-decoration: none; border-left: 2px solid transparent; }
-  .nav-rail a:hover { background: var(--panel2); border-left-color: var(--gold); }
-  .nav-rail a:is(:target-current, .target-current) { background: var(--gold); color: var(--bg); border-left-color: var(--ink); font-weight: 700; }
-  .nav-num { font-family: var(--font-mono); font-size: 0.76rem; opacity: 0.85; margin-right: 3px; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: var(--font-ui);
+    background: var(--bg);
+    color: var(--ink);
+    margin: 0;
+    padding: 2rem 2.25rem 3rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page-wrap { max-width: 1180px; margin: 0 auto; }
+  .report-header {
+    border-bottom: 2px solid var(--line);
+    padding-bottom: 1.35rem;
+    margin-bottom: 1.75rem;
+  }
+  h1 {
+    font-family: var(--font-ui);
+    font-weight: 300;
+    font-size: 2.05rem;
+    color: var(--ink);
+    letter-spacing: -0.01em;
+    margin: 0 0 0.25rem 0;
+  }
+  .subtitle {
+    color: var(--inkDim);
+    margin: 0 0 1.15rem 0;
+    font-size: 0.96rem;
+  }
+  .badge-stage {
+    background: var(--accentSoft);
+    color: var(--accent);
+    border: 1px solid #C5DCF2;
+    padding: 3px 10px;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    display: inline-block;
+    margin-left: 10px;
+    vertical-align: middle;
+  }
+  table.sys-meta {
+    width: auto;
+    min-width: 340px;
+    border: none;
+    background: transparent;
+    border-collapse: collapse;
+    margin: 0;
+  }
+  table.sys-meta td {
+    border: none;
+    background: transparent !important;
+    padding: 3px 18px 3px 0;
+    font-family: var(--font-ui);
+    font-size: 0.86rem;
+  }
+  table.sys-meta td.meta-k {
+    color: var(--inkDim);
+    font-size: 0.76rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  table.sys-meta td.meta-v {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .report-shell {
+    display: grid;
+    grid-template-columns: 225px minmax(0, 1fr);
+    gap: 2rem;
+    align-items: start;
+  }
+  .nav-rail {
+    position: sticky;
+    top: 1.25rem;
+    max-height: calc(100vh - 2.5rem);
+    overflow-y: auto;
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 0.85rem;
+    scroll-target-group: auto;
+  }
+  .nav-rail-title {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--inkDim);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 0.45rem;
+  }
+  .nav-group {
+    font-size: 0.71rem;
+    font-weight: 600;
+    color: var(--inkDim);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin: 0.75rem 0 0.25rem 0;
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--lineSubtle);
+  }
+  .nav-group:first-of-type { margin-top: 0.3rem; border-top: none; padding-top: 0; }
+  .nav-rail a {
+    display: block;
+    padding: 5px 8px;
+    margin: 2px 0;
+    border-radius: 4px;
+    font-size: 0.83rem;
+    color: var(--ink);
+    text-decoration: none;
+    border-left: 3px solid transparent;
+  }
+  .nav-rail a:hover { background: #EAEEF3; }
+  .nav-rail a:is(:target-current, .target-current) {
+    background: var(--accentSoft);
+    color: var(--accent);
+    border-left-color: var(--accent);
+    font-weight: 600;
+  }
+  .nav-num { color: var(--inkDim); font-size: 0.76rem; margin-right: 4px; }
   .report-main { min-width: 0; }
-  .report-sec { margin-bottom: 2rem; outline: none; }
-  .sec-group { font-family: var(--font-mono); font-size: 0.75rem; color: var(--inkDim); letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 0.15rem; }
-  h2 { font-family: var(--font-serif); color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; font-size: 1.12rem; border-bottom: 1px solid var(--line); padding-bottom: 6px; margin: 0 0 0.85rem 0; }
-  .sec-num { color: var(--inkDim); font-family: var(--font-mono); font-size: 0.95rem; margin-right: 4px; }
-  h3, h4 { font-family: var(--font-ui); color: var(--inkDim); text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.9rem; margin: 1rem 0 0.4rem 0; }
-  .verdict-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 0.75rem; }
-  .verdict-card { background: var(--panel); border: 1px solid var(--line); border-left-width: 3px; border-radius: 0; padding: 0.7rem 0.85rem; break-inside: avoid; }
-  .verdict-card.ok { background: var(--okBg); color: var(--ok); border-left-color: var(--ok); }
-  .verdict-card.warn { background: var(--warnBg); color: var(--warn); border-left-color: var(--warn); }
-  .verdict-card.fail { background: var(--badBg); color: var(--badInk); border-left-color: var(--bad); }
-  .verdict-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem; font-family: var(--font-mono); font-size: 0.75rem; }
-  .verdict-mod { color: var(--inkDim); font-weight: 700; letter-spacing: 0.06em; }
-  .verdict-txt { margin: 0; font-size: 0.86rem; color: var(--ink); }
-  .status-tag { font-family: var(--font-mono); font-weight: 700; }
+  .report-sec {
+    margin-bottom: 2.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--lineSubtle);
+    outline: none;
+  }
+  .report-sec:first-child {
+    padding-top: 0;
+    border-top: none;
+  }
+  .sec-group {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--inkDim);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    margin-bottom: 0.15rem;
+  }
+  h2 {
+    font-family: var(--font-ui);
+    font-weight: 400;
+    color: var(--accent);
+    font-size: 1.38rem;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 6px;
+    margin: 0 0 0.95rem 0;
+  }
+  .sec-num { color: var(--inkDim); font-size: 1.05rem; margin-right: 4px; }
+  h3, h4 {
+    font-family: var(--font-ui);
+    font-weight: 600;
+    color: var(--ink);
+    font-size: 0.95rem;
+    margin: 1.15rem 0 0.45rem 0;
+  }
+  .verdict-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+    gap: 0.75rem;
+  }
+  .verdict-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-left-width: 4px;
+    border-radius: 5px;
+    padding: 0.75rem 0.9rem;
+    break-inside: avoid;
+  }
+  .verdict-card.ok { background: var(--okBg); border-left-color: var(--ok); }
+  .verdict-card.warn { background: var(--warnBg); border-left-color: var(--warn); }
+  .verdict-card.fail { background: var(--badBg); border-left-color: var(--bad); }
+  .verdict-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.3rem;
+    font-size: 0.76rem;
+  }
+  .verdict-mod { color: var(--inkDim); font-weight: 600; letter-spacing: 0.04em; }
+  .verdict-txt { margin: 0; font-size: 0.87rem; color: var(--ink); }
+  .status-tag { font-weight: 600; }
+  .verdict-card.ok .status-tag { color: var(--ok); }
+  .verdict-card.warn .status-tag { color: var(--warn); }
+  .verdict-card.fail .status-tag { color: var(--badInk); }
   .table-wrap { max-width: 100%; overflow-x: auto; margin-top: 0.5rem; }
-  table, table.dt { border-collapse: collapse; width: 100%; margin-top: 0; background: var(--panel); border: 1px solid var(--line); }
-  th, td { padding: 7px 10px; text-align: left; font-size: 0.86rem; border-left: none; border-right: none; }
-  th { font-family: var(--font-ui); text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.78rem; background: var(--panel); color: var(--inkDim); border-top: 1px solid var(--line); border-bottom: 1px solid var(--gold); }
-  td { font-family: var(--font-mono); border-bottom: 1px solid var(--line); color: var(--ink); }
-  tr:nth-child(even) td { background: var(--panel2); }
-  tr:hover td { background: var(--panel2); }
-  tr.row-warn td { background: var(--warnBg) !important; color: var(--ink); border-bottom-color: var(--warn); }
-  tr.row-warn td:first-child { border-left: 3px solid var(--warn); }
-  tr.row-fail td { background: var(--badBg) !important; color: var(--ink); border-bottom-color: var(--bad); }
-  tr.row-fail td:first-child { border-left: 3px solid var(--bad); }
-  .badge-ok { background: var(--okBg); color: var(--ok); border: 1px solid var(--ok); padding: 2px 8px; border-radius: 0; font-family: var(--font-mono); font-weight: 600; display: inline-block; }
-  .badge-warn { background: var(--warnBg); color: var(--warn); border: 1px solid var(--warn); padding: 2px 8px; border-radius: 0; font-family: var(--font-mono); font-weight: 600; display: inline-block; }
-  .badge-fail { background: var(--badBg); color: var(--badInk); border: 1px solid var(--bad); padding: 2px 8px; border-radius: 0; font-family: var(--font-mono); font-weight: 600; display: inline-block; }
-  .badge-neutral { background: var(--panel2); color: var(--inkDim); border: 1px solid var(--line); padding: 2px 8px; border-radius: 0; font-family: var(--font-mono); display: inline-block; }
-  .remediation-note { background: var(--warnBg); color: var(--ink); border: 1px solid var(--warn); border-left-width: 3px; padding: 0.6rem 0.85rem; margin: 0.75rem 0 0 0; font-size: 0.86rem; }
-  .remediation-note code { font-family: var(--font-mono); font-weight: 600; background: var(--panel); padding: 1px 5px; border: 1px solid var(--line); }
-  .badge-stage { background: transparent; color: var(--accent); border: 1px solid var(--accent); padding: 3px 10px; border-radius: 0; font-family: var(--font-mono); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; display: inline-block; margin-left: 8px; vertical-align: middle; }
+  table.dt {
+    border-collapse: collapse;
+    width: 100%;
+    margin-top: 0;
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  table.dt th, table.dt td {
+    padding: 8px 10px;
+    text-align: left;
+    font-size: 0.86rem;
+    border-left: none;
+    border-right: none;
+  }
+  table.dt th {
+    font-weight: 600;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    background: var(--panel2);
+    color: var(--inkDim);
+    border-bottom: 1px solid var(--line);
+  }
+  table.dt td {
+    font-family: var(--font-ui);
+    border-bottom: 1px solid var(--lineSubtle);
+    color: var(--ink);
+  }
+  table.dt tr:nth-child(even) td { background: #FAFBFD; }
+  table.dt tr:hover td { background: #F2F5F9; }
+  table.dt tr.row-warn td { background: var(--warnBg) !important; color: var(--ink); }
+  table.dt tr.row-warn td:first-child { border-left: 3px solid var(--warn); }
+  table.dt tr.row-fail td { background: var(--badBg) !important; color: var(--ink); }
+  table.dt tr.row-fail td:first-child { border-left: 3px solid var(--bad); }
+  .badge-ok { background: var(--okBg); color: var(--ok); border: 1px solid #B7DFB9; padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 600; display: inline-block; }
+  .badge-warn { background: var(--warnBg); color: var(--warn); border: 1px solid #F0D493; padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 600; display: inline-block; }
+  .badge-fail { background: var(--badBg); color: var(--badInk); border: 1px solid #EEB8B8; padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 600; display: inline-block; }
+  .badge-neutral { background: var(--panel2); color: var(--inkDim); border: 1px solid var(--line); padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; display: inline-block; }
+  .remediation-note {
+    background: var(--warnBg);
+    color: var(--ink);
+    border: 1px solid #F0D493;
+    border-left: 4px solid var(--warn);
+    border-radius: 4px;
+    padding: 0.65rem 0.9rem;
+    margin: 0.8rem 0 0 0;
+    font-size: 0.87rem;
+  }
+  .remediation-note code, code {
+    font-family: var(--font-mono);
+    font-size: 0.83rem;
+    background: var(--panel2);
+    padding: 1px 5px;
+    border-radius: 3px;
+    border: 1px solid var(--line);
+  }
   .muted { color: var(--inkDim); font-size: 0.8rem; }
-  .chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0.85rem; margin: 0.85rem 0 1rem 0; }
-  .chart-card { background: var(--panel); border: 1px solid var(--line); border-radius: 0; padding: 0.8rem 0.9rem; break-inside: avoid; min-width: 0; overflow: hidden; }
-  .chart-card h4 { margin: 0 0 0.6rem 0; color: var(--accent); font-size: 0.86rem; }
-  .bar-row { display: flex; align-items: center; gap: 0.45rem; margin: 6px 0; font-size: 0.82rem; min-width: 0; }
-  .bar-label { width: 44px; flex-shrink: 0; font-family: var(--font-mono); color: var(--inkDim); }
-  .seg-bar { font-family: var(--font-mono); font-size: 0.82rem; letter-spacing: 0px; line-height: 1; white-space: nowrap; flex-shrink: 0; }
-  .seg-bar.bar-before .seg-on { color: var(--warn); }
-  .seg-bar.bar-after .seg-on { color: var(--accent); }
-  .seg-off { color: var(--line); }
-  .bar-val { font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink); margin-left: auto; white-space: nowrap; }
-  details.long-table { border: 1px solid var(--line); background: var(--panel); padding: 0.55rem 0.75rem; margin-top: 0.5rem; }
-  details.long-table > summary { cursor: pointer; font-family: var(--font-mono); font-size: 0.85rem; font-weight: 700; color: var(--accent); list-style: none; padding: 0.25rem 0; }
-  details.long-table > summary::-webkit-details-marker { display: none; }
-  details.long-table > summary::before { content: "\25A1  "; color: var(--gold); }
-  details.long-table[open] > summary::before { content: "\25A0  "; color: var(--gold); }
-  details.long-table[open] > summary { margin-bottom: 0.5rem; border-bottom: 1px solid var(--lineSubtle); padding-bottom: 0.45rem; }
-  input.filtro { width: 100%; padding: 6px 10px; margin-top: 0.4rem; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 0; font-family: var(--font-mono); box-sizing: border-box; }
-  footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); font-family: var(--font-mono); font-size: 0.8rem; color: var(--inkDim); }
+  .chart-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 0.9rem;
+    margin: 0.85rem 0 1.1rem 0;
+  }
+  .chart-card {
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 0.85rem 1rem;
+    break-inside: avoid;
+  }
+  .chart-card h4 { margin: 0 0 0.65rem 0; color: var(--ink); font-size: 0.88rem; }
+  .bar-row { display: flex; align-items: center; gap: 0.6rem; margin: 7px 0; font-size: 0.83rem; }
+  .bar-label { width: 46px; flex-shrink: 0; color: var(--inkDim); font-weight: 600; }
+  .meter-track {
+    flex: 1;
+    height: 9px;
+    background: #E2E7EE;
+    border-radius: 999px;
+    overflow: hidden;
+    display: inline-block;
+  }
+  .meter-fill { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+  .meter-track.bar-before .meter-fill { background: #8A94A6; }
+  .meter-track.bar-after .meter-fill { background: var(--accent); }
+  .bar-val { font-weight: 600; font-size: 0.82rem; color: var(--ink); min-width: 54px; text-align: right; white-space: nowrap; }
+  details.long-table {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--panel);
+    padding: 0.6rem 0.85rem;
+    margin-top: 0.55rem;
+  }
+  details.long-table > summary {
+    cursor: pointer;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--accent);
+    padding: 0.2rem 0;
+  }
+  details.long-table[open] > summary {
+    margin-bottom: 0.55rem;
+    border-bottom: 1px solid var(--lineSubtle);
+    padding-bottom: 0.45rem;
+  }
+  input.filtro {
+    width: 100%;
+    padding: 7px 10px;
+    margin: 0.4rem 0;
+    background: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    font-family: var(--font-ui);
+    font-size: 0.85rem;
+  }
+  footer {
+    margin-top: 2.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--line);
+    font-size: 0.81rem;
+    color: var(--inkDim);
+  }
   @media (max-width: 900px) {
     .report-shell { grid-template-columns: 1fr; }
     .nav-rail { position: static; max-height: none; }
   }
   @media screen and (prefers-reduced-motion: no-preference) {
     html { scroll-behavior: smooth; }
-    body {
-      background-image: repeating-linear-gradient(
-        to bottom,
-        var(--scanline) 0px,
-        var(--scanline) 1px,
-        transparent 1px,
-        transparent 4px
-      );
-    }
-    .nav-rail a { transition: background-color 70ms linear, color 70ms linear; }
   }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
-    body { background-image: none; }
-    .nav-rail a { transition: none; }
   }
   @media print {
-    :root, html[data-theme="Ghost"], html[data-theme="Archivo"] {
-      color-scheme: light;
-      --bg: #ffffff;
-      --bgDeep: #eeeeee;
-      --panel: #ffffff;
-      --panel2: #f4f4f2;
-      --line: #bbbbbb;
-      --lineSubtle: #cccccc;
-      --ink: #111111;
-      --inkDim: #444444;
-      --gold: #222222;
-      --accent: #222222;
-      --ok: #2d4a1e;
-      --okBg: #eef5ea;
-      --warn: #6e4e0e;
-      --warnBg: #fbf5e6;
-      --bad: #8a2015;
-      --badInk: #8a2015;
-      --badBg: #fbeeed;
-      --info: #234952;
-    }
-    body { background-image: none !important; padding: 0.5rem; }
+    body { padding: 0.4rem; background: #FFFFFF !important; }
     .report-shell { display: block; }
-    .ambient-log, .nav-rail, input.filtro, search { display: none !important; }
+    .nav-rail, input.filtro, search { display: none !important; }
     .table-wrap { overflow: visible !important; }
-    th, td { font-size: 0.76rem; word-break: break-word; }
+    table.dt th, table.dt td { font-size: 0.76rem; word-break: break-word; }
     details.long-table { border: none; padding: 0; }
     #tabla-hosts { max-height: none !important; overflow: visible !important; }
   }
 </style>
 </head>
 <body>
-<header class="report-header">
-  <span class="corner tl" aria-hidden="true"></span>
-  <span class="corner tr" aria-hidden="true"></span>
-  <span class="corner bl" aria-hidden="true"></span>
-  <span class="corner br" aria-hidden="true"></span>$ambientLogHtml
-  <h1>$safeBrandTitle <span class="badge-stage">$safeEtiqueta</span></h1>
-  <p class="subtitle">$safeBrandSub</p>
-  <p class="meta-line">Generado: <strong>$(Get-Date -Format 'dd/MM/yyyy HH:mm:ss')</strong> &middot; Equipo: <strong>$safeMachine</strong> &middot; Version: v$safeVersion$safeContacto</p>
-</header>
+<div class="page-wrap">
+  <header class="report-header">
+    <h1>$safeBrandTitle <span class="badge-stage">$safeEtiqueta</span></h1>
+    <p class="subtitle">$safeBrandSub</p>
+    <table class="sys-meta" aria-label="Datos del equipo">
+      <tr><td class="meta-k">EQUIPO</td><td class="meta-v">$safeMachine</td></tr>$safeSoTr
+      <tr><td class="meta-k">ETAPA / FLUJO</td><td class="meta-v">$safeEtiqueta</td></tr>
+      <tr><td class="meta-k">FECHA DEL INFORME</td><td class="meta-v">$safeReportTime</td></tr>
+      <tr><td class="meta-k">VERSIÓN</td><td class="meta-v">SysVanguard v$safeVersion</td></tr>$safeContactoTr
+    </table>
+  </header>
 
-<div class="report-shell">
-  <nav class="nav-rail" aria-label="Navegacion de secciones">
-    <div class="nav-rail-title">$navTitleHtml</div>
+  <div class="report-shell">
+    <nav class="nav-rail" aria-label="Índice del informe">
+      <div class="nav-rail-title">Índice de secciones</div>
 $navHtml
-  </nav>
+    </nav>
 
-  <main class="report-main">
+    <main class="report-main">
 $secciones
-    <footer>$safeNotaPie<br>Generado por SysVanguard v$safeVersion &middot; Historial: $safeHistPath</footer>
-  </main>
+      <footer>$safeNotaPie<br>Generado por SysVanguard v$safeVersion &middot; Historial local: $safeHistPath</footer>
+    </main>
+  </div>
 </div>
 
 <script>
