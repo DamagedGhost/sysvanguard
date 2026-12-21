@@ -1,4 +1,4 @@
-<#
+﻿<#
     Report.psm1
     Historial local por equipo + comparativa estadistica (Antes vs. Despues) + reporte HTML imprimible a PDF.
     Soporta:
@@ -31,7 +31,7 @@ function Get-ReportBranding {
         Contacto       = ''
         NotaPie        = 'Documento generado de forma automatizada. Para guardar como PDF presione Ctrl + P en su navegador.'
         Tema           = 'Archivo'
-        TemaGui        = 'Ghost'
+        TemaGui        = 'Sistema'
     }
     $candidatos = @(
         (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "config\branding.psd1"),
@@ -59,8 +59,10 @@ function Get-ReportBranding {
         $defaults.TemaGui = 'Oscuro'
     } elseif ($defaults.TemaGui -match '^(?i)claro$') {
         $defaults.TemaGui = 'Claro'
-    } else {
+    } elseif ($defaults.TemaGui -match '^(?i)ghost$') {
         $defaults.TemaGui = 'Ghost'
+    } else {
+        $defaults.TemaGui = 'Sistema'
     }
     return $defaults
 }

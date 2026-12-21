@@ -1,4 +1,4 @@
-<#
+﻿<#
     Gui.psm1
     Controlador de la Interfaz Grafica Nativa (WPF) de SysVanguard.
     Carga la definicion declarativa desde 'modules/UI/MainWindow.xaml' y orquesta de forma
@@ -23,21 +23,37 @@ if (-not (Get-Command Get-ReportBranding -ErrorAction SilentlyContinue)) {
     }
 }
 
+function Get-WindowsDefaultGuiTheme {
+    try {
+        $p = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name 'AppsUseLightTheme' -ErrorAction SilentlyContinue
+        if ($null -ne $p -and $null -ne $p.AppsUseLightTheme -and [int]$p.AppsUseLightTheme -eq 0) {
+            return 'Oscuro'
+        }
+        return 'Claro'
+    } catch {
+        return 'Claro'
+    }
+}
+
 function Set-GuiTheme {
     param(
         [Parameter(Mandatory = $true)]
         $Window,
-        [string]$ThemeName = 'Ghost'
+        [string]$ThemeName = 'Sistema'
     )
 
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase -ErrorAction SilentlyContinue
 
-    $norm = if ($ThemeName -match '^(?i)oscuro$') {
+    $norm = if ($ThemeName -match '^(?i)(sistema|windows|default|auto)$') {
+        Get-WindowsDefaultGuiTheme
+    } elseif ($ThemeName -match '^(?i)oscuro$') {
         'Oscuro'
     } elseif ($ThemeName -match '^(?i)claro$') {
         'Claro'
-    } else {
+    } elseif ($ThemeName -match '^(?i)ghost$') {
         'Ghost'
+    } else {
+        Get-WindowsDefaultGuiTheme
     }
 
     $palettes = @{
@@ -95,7 +111,7 @@ function Set-GuiTheme {
 function Save-GuiThemePreference {
     param(
         [Parameter(Mandatory = $true)]
-        [ValidateSet('Ghost', 'Oscuro', 'Claro')]
+        [ValidateSet('Sistema', 'Ghost', 'Oscuro', 'Claro')]
         [string]$ThemeName,
         [string]$BrandingPath = ""
     )
@@ -161,16 +177,14 @@ function Show-SysVanguardGui {
     if ($TxtMachineInfo)  { $TxtMachineInfo.Text  = "EQUIPO: $env:COMPUTERNAME" }
     if ($TxtStatusMeta)   { $TxtStatusMeta.Text   = "$env:COMPUTERNAME // v$ScriptVersion" }
 
-    $brandingInit = if (Get-Command Get-ReportBranding -ErrorAction SilentlyContinue) { Get-ReportBranding } else { @{ TemaGui = 'Ghost' } }
-    $initialTheme = if ($brandingInit.TemaGui) { [string]$brandingInit.TemaGui } else { 'Ghost' }
+    # Inicia siempre con el tema predeterminado actual de Windows (Claro u Oscuro)
+    $script:SuppressThemeEvent = $true
+    $initialTheme = Get-WindowsDefaultGuiTheme
     $appliedTheme = Set-GuiTheme -Window $window -ThemeName $initialTheme
     if ($CmbTemaGui) {
-        $CmbTemaGui.SelectedIndex = switch ($appliedTheme) {
-            'Oscuro' { 1 }
-            'Claro'  { 2 }
-            default  { 0 }
-        }
+        $CmbTemaGui.SelectedIndex = if ($appliedTheme -eq 'Oscuro') { 1 } else { 0 }
     }
+    $script:SuppressThemeEvent = $false
 
     # Pestanas y Vistas
     $BtnTabPanel       = $window.FindName("BtnTabPanel")
@@ -203,6 +217,7 @@ function Show-SysVanguardGui {
     $BtnIrAjustes        = $window.FindName("BtnIrAjustes")
     $BtnIrSoftware       = $window.FindName("BtnIrSoftware")
     $BtnIrArchivo        = $window.FindName("BtnIrArchivo")
+    $BtnPanelUbicacion   = $window.FindName("BtnPanelUbicacion")
 
     $TxtProfileSummary = $window.FindName("TxtProfileSummary")
     $TxtStatusBar      = $window.FindName("TxtStatusBar")
@@ -242,6 +257,8 @@ function Show-SysVanguardGui {
     $TxtTweaksHint          = $window.FindName("TxtTweaksHint")
 
     # Vista 3: Software (WinGet)
+    $TxtBuscarSoftware     = $window.FindName("TxtBuscarSoftware")
+    $CmbCategoriaSoftware  = $window.FindName("CmbCategoriaSoftware")
     $PanelSoftwareKits     = $window.FindName("PanelSoftwareKits")
     $PanelSoftwareCol1     = $window.FindName("PanelSoftwareCol1")
     $PanelSoftwareCol2     = $window.FindName("PanelSoftwareCol2")
@@ -253,8 +270,11 @@ function Show-SysVanguardGui {
     $TxtSoftwareHint       = $window.FindName("TxtSoftwareHint")
 
     # Vista 4: Comparativa e Historial
-    $BtnRefrescarHist    = $window.FindName("BtnRefrescarHist")
-    $BtnAbrirReportes    = $window.FindName("BtnAbrirReportes")
+    $BtnRefrescarHist     = $window.FindName("BtnRefrescarHist")
+    $BtnAbrirReportes     = $window.FindName("BtnAbrirReportes")
+    $BtnAbrirCarpetaApp   = $window.FindName("BtnAbrirCarpetaApp")
+    $BtnAbrirCarpetaDatos = $window.FindName("BtnAbrirCarpetaDatos")
+    $BtnEliminarSinRastro = $window.FindName("BtnEliminarSinRastro")
     $GridComparativa     = $window.FindName("GridComparativa")
     $GridHistorial       = $window.FindName("GridHistorial")
     $TxtEmptyComparativa = $window.FindName("TxtEmptyComparativa")
@@ -266,6 +286,8 @@ function Show-SysVanguardGui {
 
     $script:TweakCheckboxes    = @{}
     $script:SoftwareCheckboxes = @{}
+    $script:SoftwareGroupsUi   = @()
+    $script:SuppressSwFilter   = $false
     $script:TweaksSubFilter    = 'Todo'
     $script:BgTask = @{
         Busy           = $false
@@ -626,17 +648,64 @@ function Show-SysVanguardGui {
         & $UpdateSelectionCounter
     }
 
+    $ApplySoftwareFilter = {
+        if ($script:SuppressSwFilter) { return }
+        $query = if ($TxtBuscarSoftware -and $TxtBuscarSoftware.Text) { $TxtBuscarSoftware.Text.Trim() } else { '' }
+        $selCat = 'Todas las categorias'
+        if ($CmbCategoriaSoftware -and $CmbCategoriaSoftware.SelectedItem) {
+            $selCat = [string]$CmbCategoriaSoftware.SelectedItem
+        }
+
+        $visibleTotal = 0
+        foreach ($grp in $script:SoftwareGroupsUi) {
+            $catMatch = ($selCat -eq 'Todas las categorias' -or $grp.Category -eq $selCat)
+            $grpVisible = 0
+            foreach ($entry in $grp.Items) {
+                $p = $entry.Pkg
+                $textMatch = (-not $query) -or
+                    ($p.Nombre -like "*$query*") -or
+                    ($p.Id -like "*$query*") -or
+                    ($p.Categoria -like "*$query*") -or
+                    ($p.Descripcion -like "*$query*")
+                $showItem = ($catMatch -and $textMatch)
+                $entry.CheckBox.Visibility = if ($showItem) { 'Visible' } else { 'Collapsed' }
+                if ($showItem) {
+                    $grpVisible++
+                    $visibleTotal++
+                }
+            }
+            $grp.Container.Visibility = if ($grpVisible -gt 0) { 'Visible' } else { 'Collapsed' }
+        }
+        if ($TxtSoftwareHint -and ($query -or $selCat -ne 'Todas las categorias')) {
+            $TxtSoftwareHint.Text = "> Mostrando $visibleTotal programa(s) filtrados."
+        }
+    }
+
     $RefreshSoftwareUi = {
         $PanelSoftwareKits.Children.Clear()
         $PanelSoftwareCol1.Children.Clear()
         $PanelSoftwareCol2.Children.Clear()
         $script:SoftwareCheckboxes.Clear()
+        $script:SoftwareGroupsUi = @()
 
         if (-not (Get-Command Get-SoftwareCatalogWithStatus -ErrorAction SilentlyContinue)) { return }
         $wingetOk = Test-WingetAvailable
         $swList = Get-SoftwareCatalogWithStatus
         $kits   = if (Get-Command Get-SoftwareKits -ErrorAction SilentlyContinue) { Get-SoftwareKits } else { @() }
         $grupos = @($swList | Group-Object Categoria)
+
+        if ($CmbCategoriaSoftware) {
+            $prevCat = if ($CmbCategoriaSoftware.SelectedItem) { [string]$CmbCategoriaSoftware.SelectedItem } else { 'Todas las categorias' }
+            $script:SuppressSwFilter = $true
+            $CmbCategoriaSoftware.Items.Clear()
+            [void]$CmbCategoriaSoftware.Items.Add('Todas las categorias')
+            foreach ($g in $grupos) {
+                [void]$CmbCategoriaSoftware.Items.Add([string]$g.Name)
+            }
+            $idxRestore = $CmbCategoriaSoftware.Items.IndexOf($prevCat)
+            $CmbCategoriaSoftware.SelectedIndex = if ($idxRestore -ge 0) { $idxRestore } else { 0 }
+            $script:SuppressSwFilter = $false
+        }
 
         if (-not $wingetOk) {
             $TxtSoftwareHint.Text = "> [ FAIL ] WINGET NO DETECTADO. Instala 'App Installer' desde Microsoft Store."
@@ -664,24 +733,30 @@ function Show-SysVanguardGui {
         $brushGold = $window.FindResource("gold")
         $brushOk   = $window.FindResource("ok")
         $brushInk  = $window.FindResource("ink")
-        $colIdx = 0
+        $col1Count = 0
+        $col2Count = 0
         foreach ($g in $grupos) {
-            $targetPanel = if ($colIdx % 2 -eq 0) { $PanelSoftwareCol1 } else { $PanelSoftwareCol2 }
+            $useCol1 = ($col1Count -le $col2Count)
+            $targetPanel = if ($useCol1) { $PanelSoftwareCol1 } else { $PanelSoftwareCol2 }
+            $grpContainer = New-Object System.Windows.Controls.StackPanel
+            $grpContainer.Margin = New-Object System.Windows.Thickness(0, 0, 0, 12)
+
             $hdr = New-Object System.Windows.Controls.TextBlock
-            $hdr.Text = $g.Name.ToUpper()
+            $hdr.Text = "$($g.Name.ToUpper()) ($($g.Group.Count))"
             $hdr.FontSize = 13
             $hdr.FontWeight = 'Bold'
             $hdr.Foreground = $brushGold
-            $hdr.Margin = New-Object System.Windows.Thickness(0, $(if ($targetPanel.Children.Count -gt 0) { 12 } else { 0 }), 0, 6)
-            [void]$targetPanel.Children.Add($hdr)
+            $hdr.Margin = New-Object System.Windows.Thickness(0, 0, 0, 6)
+            [void]$grpContainer.Children.Add($hdr)
 
+            $grpItems = @()
             foreach ($pkg in $g.Group) {
                 $cb = New-Object System.Windows.Controls.CheckBox
                 $stTag = if ($pkg.Instalado) { "[INSTALADO]" } else { "[DISPONIBLE]" }
                 $cb.Content = "$stTag $($pkg.Nombre)"
                 $cb.IsChecked = $false
                 $cb.Tag = $pkg
-                $cb.ToolTip = "WinGet ID: $($pkg.Id)`nEstado: $($pkg.EstadoTexto)`n`n$($pkg.Descripcion)"
+                $cb.ToolTip = "WinGet ID: $($pkg.Id)`nCategoria: $($pkg.Categoria)`nEstado: $($pkg.EstadoTexto)`n`n$($pkg.Descripcion)"
                 $cb.Foreground = if ($pkg.Instalado) { $brushOk } else { $brushInk }
 
                 $cb.Add_MouseEnter({
@@ -692,10 +767,14 @@ function Show-SysVanguardGui {
                 $cb.Add_Unchecked($UpdateSoftwareCounter)
 
                 $script:SoftwareCheckboxes[$pkg.Id] = $cb
-                [void]$targetPanel.Children.Add($cb)
+                [void]$grpContainer.Children.Add($cb)
+                $grpItems += @{ Pkg = $pkg; CheckBox = $cb }
             }
-            $colIdx++
+            [void]$targetPanel.Children.Add($grpContainer)
+            $script:SoftwareGroupsUi += @{ Category = [string]$g.Name; Container = $grpContainer; Items = $grpItems }
+            if ($useCol1) { $col1Count += $g.Group.Count } else { $col2Count += $g.Group.Count }
         }
+        & $ApplySoftwareFilter
         & $UpdateSoftwareCounter
     }
 
@@ -1143,6 +1222,8 @@ function Show-SysVanguardGui {
     })
 
     # Vista 3: Software (WinGet) - Kits cargados dinamicamente en $RefreshSoftwareUi
+    if ($TxtBuscarSoftware)    { $TxtBuscarSoftware.Add_TextChanged($ApplySoftwareFilter) }
+    if ($CmbCategoriaSoftware) { $CmbCategoriaSoftware.Add_SelectionChanged($ApplySoftwareFilter) }
     $BtnSwSelNinguno.Add_Click({
         foreach ($kv in $script:SoftwareCheckboxes.GetEnumerator()) {
             $kv.Value.IsChecked = $false
@@ -1223,13 +1304,112 @@ function Show-SysVanguardGui {
         })
     }
 
+    if ($BtnPanelUbicacion) {
+        $BtnPanelUbicacion.Add_Click({
+            $locs = if (Get-Command Get-SysVanguardLocations -ErrorAction SilentlyContinue) { Get-SysVanguardLocations } else {
+                @{ ProgramaDir = $rootDir; DatosDir = (Join-Path $env:ProgramData 'SondeoPC'); ReportesDir = [Environment]::GetFolderPath('Desktop') }
+            }
+            $infoUbicacion = @(
+                "SysVanguard NO instala servicios en segundo plano, NO agrega tareas al arranque y NO crea claves propias de instalacion en el Registro.",
+                "",
+                "Archivos utilizados en este equipo:",
+                "1. Programa: $($locs.ProgramaDir)",
+                "2. Historial y respaldos de ajustes: $($locs.DatosDir)",
+                "3. Reportes HTML generados: $($locs.ReportesDir)\sysvanguard-*.html",
+                "",
+                "Puedes abrir estas carpetas o eliminar SysVanguard sin dejar rastro desde la pestaña '05 ARCHIVO'."
+            ) -join "`n"
+            [System.Windows.MessageBox]::Show($infoUbicacion, "Ubicacion de Archivos - SysVanguard", 'OK', 'Information') | Out-Null
+        })
+    }
+
+    if ($BtnAbrirCarpetaApp) {
+        $BtnAbrirCarpetaApp.Add_Click({
+            if (Test-Path -LiteralPath $rootDir) {
+                Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$rootDir`""
+            }
+        })
+    }
+
+    if ($BtnAbrirCarpetaDatos) {
+        $BtnAbrirCarpetaDatos.Add_Click({
+            $dDir = if (Get-Command Get-SysVanguardDataDir -ErrorAction SilentlyContinue) { Get-SysVanguardDataDir } else { Join-Path $env:ProgramData 'SondeoPC' }
+            if (Test-Path -LiteralPath $dDir) {
+                Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$dDir`""
+            } else {
+                [System.Windows.MessageBox]::Show("La carpeta de datos ($dDir) aun no existe en este equipo.", "SysVanguard", 'OK', 'Information') | Out-Null
+            }
+        })
+    }
+
+    if ($BtnEliminarSinRastro) {
+        $BtnEliminarSinRastro.Add_Click({
+            if ($script:BgTask.Busy) {
+                [System.Windows.MessageBox]::Show("Espera a que termine la tarea actual antes de desinstalar.", "SysVanguard", 'OK', 'Warning') | Out-Null
+                return
+            }
+            $locs = if (Get-Command Get-SysVanguardLocations -ErrorAction SilentlyContinue) { Get-SysVanguardLocations } else {
+                @{ ProgramaDir = $rootDir; ProgramFilesDir = (Join-Path $env:ProgramFiles 'SysVanguard'); DatosDir = (Join-Path $env:ProgramData 'SondeoPC'); ReportesDir = [Environment]::GetFolderPath('Desktop') }
+            }
+            $twCheck = Get-AllTweaksStatus
+            $actCount = if ($twCheck) { @($twCheck.Tweaks | Where-Object Activo).Count } else { 0 }
+            $repsList = if ($locs.ReportesDir -and (Test-Path -LiteralPath $locs.ReportesDir)) {
+                @(Get-ChildItem -LiteralPath $locs.ReportesDir -Filter 'sysvanguard-*.html' -File -ErrorAction SilentlyContinue)
+            } else { @() }
+
+            $msgConfirm = @(
+                "Esta accion eliminara SysVanguard y sus archivos locales sin dejar rastro:",
+                " - Carpeta instalada: $($locs.ProgramFilesDir)",
+                " - Datos e historial: $($locs.DatosDir)",
+                "",
+                "¿Deseas continuar con la desinstalacion limpia?"
+            ) -join "`n"
+            if ([System.Windows.MessageBox]::Show($msgConfirm, "Borrar SysVanguard sin Rastro", 'YesNo', 'Warning') -ne 'Yes') {
+                return
+            }
+
+            if ($actCount -gt 0) {
+                $revChoice = [System.Windows.MessageBox]::Show(
+                    "Hay $actCount ajuste(s) aplicados actualmente en este equipo.`n`n¿Deseas revertirlos a los valores originales de Windows antes de borrar los respaldos?`n(Si = Revertir primero | No = Mantener ajustes aplicados | Cancelar = Abortar)",
+                    "Ajustes Activos Detectados",
+                    'YesNoCancel',
+                    'Question'
+                )
+                if ($revChoice -eq 'Cancel') { return }
+                if ($revChoice -eq 'Yes') {
+                    foreach ($t in $twCheck.Tweaks) {
+                        if ($t.Id -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup')) { continue }
+                        if ($t.Activo -or $t.TieneBackup) {
+                            Undo-Tweak -TweakId $t.Id | Out-Null
+                        }
+                    }
+                }
+            }
+
+            $borrarReportes = $false
+            if ($repsList.Count -gt 0) {
+                $repChoice = [System.Windows.MessageBox]::Show(
+                    "Se encontraron $($repsList.Count) reporte(s) HTML en el Escritorio.`n`n¿Deseas eliminarlos tambien? (Elige 'No' si quieres conservarlos para el cliente).",
+                    "Reportes en Escritorio",
+                    'YesNo',
+                    'Question'
+                )
+                $borrarReportes = ($repChoice -eq 'Yes')
+            }
+
+            [void](Remove-SysVanguardTraces -IncludeReports:$borrarReportes -ScheduleProgramRemoval)
+            [System.Windows.MessageBox]::Show("Datos locales eliminados correctamente. La ventana se cerrara para completar la limpieza final.", "SysVanguard", 'OK', 'Information') | Out-Null
+            $window.Close()
+        })
+    }
+
     if ($CmbTemaGui) {
         $CmbTemaGui.Add_SelectionChanged({
+            if ($script:SuppressThemeEvent) { return }
             $selItem = $this.SelectedItem
             if (-not $selItem) { return }
             $chosen = if ($selItem -is [System.Windows.Controls.ComboBoxItem]) { [string]$selItem.Content } else { [string]$selItem }
             $normChosen = Set-GuiTheme -Window $window -ThemeName $chosen
-            [void](Save-GuiThemePreference -ThemeName $normChosen)
             if ($TxtStatusBar) { $TxtStatusBar.Text = "> TEMA GUI: $($normChosen.ToUpper())" }
         })
     }
@@ -1242,4 +1422,4 @@ function Show-SysVanguardGui {
     [void]$window.ShowDialog()
 }
 
-Export-ModuleMember -Function Show-SysVanguardGui, Set-GuiTheme, Save-GuiThemePreference
+Export-ModuleMember -Function Show-SysVanguardGui, Get-WindowsDefaultGuiTheme, Set-GuiTheme, Save-GuiThemePreference

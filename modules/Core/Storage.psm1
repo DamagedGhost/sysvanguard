@@ -1,6 +1,7 @@
 <#
     Storage.psm1
-    Carpeta de datos persistentes de SysVanguard (%ProgramData%\SondeoPC) con permisos endurecidos.
+    Carpeta de datos persistentes de SysVanguard (%ProgramData%\SondeoPC) con permisos endurecidos,
+    ubicacion transparente de archivos locales y desinstalacion limpia sin dejar rastro.
 
     POR QUE EXISTE:
       Por defecto, cualquier subcarpeta nueva de ProgramData hereda "BUILTIN\Usuarios: Escritura".
@@ -102,6 +103,66 @@ function Get-SysVanguardDataDir {
     return $dir
 }
 
+function Get-SysVanguardLocations {
+    $rootDir = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+    $desktopDir = [Environment]::GetFolderPath('Desktop')
+    if (-not $desktopDir -or -not (Test-Path -LiteralPath $desktopDir)) {
+        $desktopDir = Join-Path $env:USERPROFILE 'Desktop'
+    }
+    return [ordered]@{
+        ProgramaDir     = $rootDir
+        ProgramFilesDir = (Join-Path $env:ProgramFiles 'SysVanguard')
+        DatosDir        = (Join-Path $env:ProgramData 'SondeoPC')
+        TempFallbackDir = (Join-Path $env:TEMP 'SondeoPC')
+        ReportesDir     = $desktopDir
+    }
+}
+
+function Remove-SysVanguardTraces {
+    param(
+        [switch]$IncludeReports,
+        [switch]$ScheduleProgramRemoval
+    )
+
+    $locs = Get-SysVanguardLocations
+    $removed = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($d in @($locs.DatosDir, $locs.TempFallbackDir)) {
+        if ($d -and (Test-Path -LiteralPath $d)) {
+            try {
+                Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction Stop
+                $removed.Add($d)
+            } catch {}
+        }
+    }
+    $script:SvDataDirProtegido = $null
+
+    if ($IncludeReports -and $locs.ReportesDir -and (Test-Path -LiteralPath $locs.ReportesDir)) {
+        $reps = @(Get-ChildItem -LiteralPath $locs.ReportesDir -Filter 'sysvanguard-*.html' -File -ErrorAction SilentlyContinue)
+        foreach ($r in $reps) {
+            try {
+                Remove-Item -LiteralPath $r.FullName -Force -ErrorAction Stop
+                $removed.Add($r.FullName)
+            } catch {}
+        }
+    }
+
+    if ($ScheduleProgramRemoval) {
+        $pfTarget = $locs.ProgramFilesDir
+        if ($pfTarget -and (Test-Path -LiteralPath $pfTarget)) {
+            # Solo programar autolimpieza sobre la instalacion estandar en %ProgramFiles%\SysVanguard (nunca sobre un repo git de desarrollo)
+            $gitFolder = Join-Path $pfTarget '.git'
+            if (-not (Test-Path -LiteralPath $gitFolder)) {
+                $cmdArgs = "/c ping 127.0.0.1 -n 3 > nul & rmdir /s /q `"$pfTarget`""
+                Start-Process -FilePath 'cmd.exe' -ArgumentList $cmdArgs -WindowStyle Hidden | Out-Null
+                $removed.Add("$pfTarget (programado al cerrar)")
+            }
+        }
+    }
+
+    return @($removed)
+}
+
 function ConvertTo-SafeHtml {
     param([AllowNull()]$Value)
     if ($null -eq $Value) { return '' }
@@ -128,4 +189,4 @@ function Get-SysVanguardVersion {
     return '0.0.0'
 }
 
-Export-ModuleMember -Function Test-SysVanguardAdmin, Test-SysVanguardDataDirSecure, Protect-SysVanguardDataDir, Get-SysVanguardDataDir, ConvertTo-SafeHtml, ConvertTo-XmlSafe, Get-SysVanguardVersion
+Export-ModuleMember -Function Test-SysVanguardAdmin, Test-SysVanguardDataDirSecure, Protect-SysVanguardDataDir, Get-SysVanguardDataDir, Get-SysVanguardLocations, Remove-SysVanguardTraces, ConvertTo-SafeHtml, ConvertTo-XmlSafe, Get-SysVanguardVersion

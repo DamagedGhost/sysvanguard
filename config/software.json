@@ -1,7 +1,7 @@
 {
   "_metadata": {
     "proyecto": "SysVanguard",
-    "descripcion": "Catalogo curado de software esencial y herramientas de diagnostico verificadas en el repositorio oficial de Microsoft WinGet."
+    "descripcion": "Catalogo curado y categorizado de software esencial, navegadores, forense, desarrollo y alternativas ligeras verificadas en Microsoft WinGet."
   },
   "Kits": {
     "Basico": {
@@ -15,114 +15,561 @@
       ]
     },
     "Diagnostico": {
-      "nombre": "Kit Diagnostico",
-      "descripcion": "Sensores termicos y salud SMART (CrystalDiskInfo, HWMonitor)",
+      "nombre": "Kit Diagnostico Hardware",
+      "descripcion": "Sensores termicos, salud SMART e identificacion de hardware (CrystalDiskInfo, HWiNFO, CPU-Z, GPU-Z)",
       "paquetes": [
         "CrystalDewWorld.CrystalDiskInfo",
-        "CPUID.HWMonitor"
+        "REALiX.HWiNFO",
+        "CPUID.CPU-Z",
+        "TechPowerUp.GPU-Z"
+      ]
+    },
+    "ForenseSoporte": {
+      "nombre": "Kit Forense y Limpieza",
+      "descripcion": "Analisis de espacio, persistencia y desinstalacion limpia (WizTree, BCUninstaller, Autoruns, Process Explorer, TCPView)",
+      "paquetes": [
+        "AntibodySoftware.WizTree",
+        "Klocman.BulkCrapUninstaller",
+        "Microsoft.Sysinternals.Autoruns",
+        "Microsoft.Sysinternals.ProcessExplorer",
+        "Microsoft.Sysinternals.TCPView"
       ]
     },
     "NavegadoresPrivacidad": {
       "nombre": "Navegadores Privacidad",
-      "descripcion": "Navegadores enfocados en privacidad (Brave, Zen Browser, Firefox)",
+      "descripcion": "Navegadores enfocados en privacidad (Zen Browser, Brave, LibreWolf)",
       "paquetes": [
-        "Brave.Brave",
         "Zen-Team.Zen-Browser",
-        "Mozilla.Firefox"
+        "Brave.Brave",
+        "LibreWolf.LibreWolf"
+      ]
+    },
+    "DesarrolloBase": {
+      "nombre": "Kit Programacion Base",
+      "descripcion": "Entorno esencial de desarrollo (Git, GitHub CLI, VS Code, Windows Terminal, Node.js LTS, Python 3.12)",
+      "paquetes": [
+        "Git.Git",
+        "GitHub.cli",
+        "Microsoft.VisualStudioCode",
+        "Microsoft.WindowsTerminal",
+        "OpenJS.NodeJS.LTS",
+        "Python.Python.3.12"
+      ]
+    },
+    "GamingComun": {
+      "nombre": "Kit Gaming y Streaming",
+      "descripcion": "Plataformas principales de juego, voz y grabacion (Steam, Vesktop, OBS Studio, VCRedist)",
+      "paquetes": [
+        "Valve.Steam",
+        "Vencord.Vesktop",
+        "OBSProject.OBSStudio",
+        "Microsoft.VCRedist.2015+.x64"
+      ]
+    },
+    "AlternativasLigeras": {
+      "nombre": "Kit Alternativas Ligeras",
+      "descripcion": "Reemplazos livianos y rapidos (Zen Browser, NanaZip, SumatraPDF, Spotube, Vesktop, Everything, LocalSend)",
+      "paquetes": [
+        "Zen-Team.Zen-Browser",
+        "M2Team.NanaZip",
+        "SumatraPDF.SumatraPDF",
+        "KRTirtho.Spotube",
+        "Vencord.Vesktop",
+        "voidtools.Everything",
+        "LocalSend.LocalSend"
       ]
     }
   },
   "Paquetes": [
     {
-      "id": "7zip.7zip",
-      "nombre": "7-Zip",
-      "categoria": "Utilidades Esenciales",
-      "patron_deteccion": "7-Zip*",
-      "descripcion": "Compresor y descompresor de archivos ligero, libre y de alto rendimiento (.7z, .zip, .rar)."
-    },
-    {
-      "id": "Notepad++.Notepad++",
-      "nombre": "Notepad++",
-      "categoria": "Utilidades Esenciales",
-      "patron_deteccion": "Notepad++*",
-      "descripcion": "Editor de texto rapido y liviano para inspeccionar logs, configuraciones y scripts."
-    },
-    {
-      "id": "SumatraPDF.SumatraPDF",
-      "nombre": "SumatraPDF",
-      "categoria": "Utilidades Esenciales",
-      "patron_deteccion": "SumatraPDF*",
-      "descripcion": "Lector de PDF, ePub y comics ultraligero sin servicios residentes en segundo plano."
-    },
-    {
-      "id": "ShareX.ShareX",
-      "nombre": "ShareX",
-      "categoria": "Utilidades Esenciales",
-      "patron_deteccion": "ShareX*",
-      "descripcion": "Herramienta avanzada de codigo abierto para capturas de pantalla y grabacion ligera."
-    },
-    {
-      "id": "Brave.Brave",
-      "nombre": "Brave Browser",
-      "categoria": "Navegadores",
-      "patron_deteccion": "Brave*",
-      "descripcion": "Navegador basado en Chromium con bloqueo nativo de rastreadores y publicidad."
-    },
-    {
       "id": "Zen-Team.Zen-Browser",
       "nombre": "Zen Browser",
-      "categoria": "Navegadores",
+      "categoria": "Navegadores (Firefox / Gecko)",
       "patron_deteccion": "Zen Browser*",
       "descripcion": "Navegador moderno basado en Firefox enfocado en productividad, pestanas verticales y privacidad."
     },
     {
       "id": "Mozilla.Firefox",
       "nombre": "Mozilla Firefox",
-      "categoria": "Navegadores",
+      "categoria": "Navegadores (Firefox / Gecko)",
       "patron_deteccion": "Mozilla Firefox*",
-      "descripcion": "Navegador independiente enfocado en privacidad y bajo consumo de recursos."
+      "descripcion": "Navegador independiente con motor Gecko enfocado en privacidad y estandares abiertos."
+    },
+    {
+      "id": "LibreWolf.LibreWolf",
+      "nombre": "LibreWolf",
+      "categoria": "Navegadores (Firefox / Gecko)",
+      "patron_deteccion": "LibreWolf*",
+      "descripcion": "Fork de Firefox endurecido sin telemetria y con proteccion antirrastreo activada de fabrica."
+    },
+    {
+      "id": "Ablaze.Floorp",
+      "nombre": "Floorp Browser",
+      "categoria": "Navegadores (Firefox / Gecko)",
+      "patron_deteccion": "*Floorp*",
+      "descripcion": "Fork de Firefox altamente personalizable con espacios de trabajo y barra lateral integrada."
+    },
+    {
+      "id": "TorProject.TorBrowser",
+      "nombre": "Tor Browser",
+      "categoria": "Navegadores (Firefox / Gecko)",
+      "patron_deteccion": "Tor Browser*",
+      "descripcion": "Navegador oficial de la red Tor (cebolla) para anonimato y resistencia a huellas digitales."
+    },
+    {
+      "id": "Brave.Brave",
+      "nombre": "Brave Browser",
+      "categoria": "Navegadores (Chromium)",
+      "patron_deteccion": "Brave*",
+      "descripcion": "Navegador basado en Chromium con bloqueo nativo de rastreadores y publicidad."
     },
     {
       "id": "Google.Chrome",
       "nombre": "Google Chrome",
-      "categoria": "Navegadores",
+      "categoria": "Navegadores (Chromium)",
       "patron_deteccion": "Google Chrome*",
       "descripcion": "Navegador estandar de Google para usuarios que requieren sincronizacion con su cuenta."
     },
     {
+      "id": "eloston.ungoogled-chromium",
+      "nombre": "Ungoogled Chromium",
+      "categoria": "Navegadores (Chromium)",
+      "patron_deteccion": "*ungoogled-chromium*",
+      "descripcion": "Chromium puro sin servicios en segundo plano, binarios propietarios ni telemetria de Google."
+    },
+    {
+      "id": "Vivaldi.Vivaldi",
+      "nombre": "Vivaldi",
+      "categoria": "Navegadores (Chromium)",
+      "patron_deteccion": "Vivaldi*",
+      "descripcion": "Navegador Chromium avanzado con mosaico de pestanas, paneles web y alta personalizacion."
+    },
+    {
+      "id": "7zip.7zip",
+      "nombre": "7-Zip",
+      "categoria": "Compresion y Utilidades",
+      "patron_deteccion": "7-Zip*",
+      "descripcion": "Compresor y descompresor de archivos ligero, libre y de alto rendimiento (.7z, .zip, .rar)."
+    },
+    {
+      "id": "RARLab.WinRAR",
+      "nombre": "WinRAR",
+      "categoria": "Compresion y Utilidades",
+      "patron_deteccion": "WinRAR*",
+      "descripcion": "Compresor clasico para archivos .rar y .zip ampliamente utilizado en entornos de oficina."
+    },
+    {
+      "id": "M2Team.NanaZip",
+      "nombre": "NanaZip",
+      "categoria": "Compresion y Utilidades",
+      "patron_deteccion": "NanaZip*",
+      "descripcion": "Fork moderno de 7-Zip adaptado al menu contextual nativo de Windows 11."
+    },
+    {
+      "id": "Giorgiotani.Peazip",
+      "nombre": "PeaZip",
+      "categoria": "Compresion y Utilidades",
+      "patron_deteccion": "PeaZip*",
+      "descripcion": "Gestor de archivos comprimidos libre y multiplataforma con soporte para mas de 200 formatos."
+    },
+    {
+      "id": "Notepad++.Notepad++",
+      "nombre": "Notepad++",
+      "categoria": "Compresion y Utilidades",
+      "patron_deteccion": "Notepad++*",
+      "descripcion": "Editor de texto rapido y liviano para inspeccionar logs, configuraciones y scripts."
+    },
+    {
+      "id": "SumatraPDF.SumatraPDF",
+      "nombre": "SumatraPDF",
+      "categoria": "Compresion y Utilidades",
+      "patron_deteccion": "SumatraPDF*",
+      "descripcion": "Lector de PDF, ePub y comics ultraligero sin servicios residentes en segundo plano."
+    },
+    {
+      "id": "ShareX.ShareX",
+      "nombre": "ShareX",
+      "categoria": "Compresion y Utilidades",
+      "patron_deteccion": "ShareX*",
+      "descripcion": "Herramienta avanzada de codigo abierto para capturas de pantalla y grabacion ligera."
+    },
+    {
+      "id": "voidtools.Everything",
+      "nombre": "Everything",
+      "categoria": "Compresion y Utilidades",
+      "patron_deteccion": "Everything*",
+      "descripcion": "Buscador instantaneo de archivos y carpetas en Windows leyendo directamente el indice NTFS."
+    },
+    {
+      "id": "Microsoft.PowerToys",
+      "nombre": "Microsoft PowerToys",
+      "categoria": "Compresion y Utilidades",
+      "patron_deteccion": "PowerToys*",
+      "descripcion": "Suite oficial de utilidades avanzadas para Windows (FancyZones, Command Palette, PowerRename)."
+    },
+    {
+      "id": "QL-Win.QuickLook",
+      "nombre": "QuickLook",
+      "categoria": "Compresion y Utilidades",
+      "patron_deteccion": "QuickLook*",
+      "descripcion": "Vista previa instantanea de imagenes, PDFs, audio y texto presionando la barra espaciadora."
+    },
+    {
+      "id": "LocalSend.LocalSend",
+      "nombre": "LocalSend",
+      "categoria": "Compresion y Utilidades",
+      "patron_deteccion": "LocalSend*",
+      "descripcion": "Transferencia rapida de archivos en red local entre PC, Android e iOS sin pasar por la nube."
+    },
+    {
+      "id": "AntibodySoftware.WizTree",
+      "nombre": "WizTree",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "WizTree*",
+      "descripcion": "Analizador ultrarrapido de uso de espacio en disco leyendo directamente la tabla MFT."
+    },
+    {
+      "id": "WinDirStat.WinDirStat",
+      "nombre": "WinDirStat",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "WinDirStat*",
+      "descripcion": "Analizador visual clasico de carpetas, extensiones y espacio ocupado en unidades."
+    },
+    {
+      "id": "Klocman.BulkCrapUninstaller",
+      "nombre": "BCUninstaller",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "*BCUninstaller*",
+      "descripcion": "Desinstalador masivo open-source que detecta y limpia archivos, servicios y claves residuales."
+    },
+    {
+      "id": "BleachBit.BleachBit",
+      "nombre": "BleachBit",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "BleachBit*",
+      "descripcion": "Limpiador libre de caches, archivos temporales e historiales de aplicaciones."
+    },
+    {
+      "id": "CrystalDewWorld.CrystalDiskInfo",
+      "nombre": "CrystalDiskInfo",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "CrystalDiskInfo*",
+      "descripcion": "Visor grafico detallado de salud SMART, horas de encendido y temperatura para SSD/NVMe/HDD."
+    },
+    {
+      "id": "CrystalDewWorld.CrystalDiskMark",
+      "nombre": "CrystalDiskMark",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "CrystalDiskMark*",
+      "descripcion": "Benchmark sintetico de velocidad de lectura y escritura secuencial/aleatoria en discos."
+    },
+    {
+      "id": "CPUID.HWMonitor",
+      "nombre": "CPUID HWMonitor",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "CPUID HWMonitor*",
+      "descripcion": "Monitor ligero de sensores termicos de CPU, GPU, placa base, voltajes y ventiladores."
+    },
+    {
+      "id": "REALiX.HWiNFO",
+      "nombre": "HWiNFO",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "HWiNFO*",
+      "descripcion": "Telemetria exhaustiva en tiempo real de hardware, frecuencias, VRM y estrangulamiento termico."
+    },
+    {
+      "id": "CPUID.CPU-Z",
+      "nombre": "CPU-Z",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "CPUID CPU-Z*",
+      "descripcion": "Identificacion precisa de procesador, placa base, BIOS y timmings/canales de memoria RAM."
+    },
+    {
+      "id": "TechPowerUp.GPU-Z",
+      "nombre": "GPU-Z",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "TechPowerUp GPU-Z*",
+      "descripcion": "Inspeccion detallada de tarjeta grafica, VRAM, sensores y version de VBIOS/controlador."
+    },
+    {
+      "id": "Microsoft.Sysinternals.Autoruns",
+      "nombre": "Sysinternals Autoruns",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "*Autoruns*",
+      "descripcion": "Auditoria forense oficial de todo lo que inicia con Windows (Registro, tareas, servicios, DLLs)."
+    },
+    {
+      "id": "Microsoft.Sysinternals.ProcessExplorer",
+      "nombre": "Sysinternals Process Explorer",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "*Process Explorer*",
+      "descripcion": "Administrador de procesos avanzado para inspeccionar hilos, handles bloqueados y firmas digitales."
+    },
+    {
+      "id": "Microsoft.Sysinternals.ProcessMonitor",
+      "nombre": "Sysinternals Process Monitor",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "*Process Monitor*",
+      "descripcion": "Captura en tiempo real de actividad en sistema de archivos, Registro, red y procesos."
+    },
+    {
+      "id": "Microsoft.Sysinternals.TCPView",
+      "nombre": "Sysinternals TCPView",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "*TCPView*",
+      "descripcion": "Monitor grafico en vivo de todos los puertos y conexiones TCP/UDP abiertas por proceso."
+    },
+    {
+      "id": "WiresharkFoundation.Wireshark",
+      "nombre": "Wireshark",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "Wireshark*",
+      "descripcion": "Analizador estandar de protocolos y captura de paquetes para diagnostico profundo de red."
+    },
+    {
+      "id": "Insecure.Nmap",
+      "nombre": "Nmap",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "Nmap*",
+      "descripcion": "Escaner de red para descubrimiento de hosts, auditoria de puertos abiertos y servicios."
+    },
+    {
+      "id": "Microsoft.VCRedist.2015+.x64",
+      "nombre": "Microsoft Visual C++ 2015-2022 Redistributable (x64)",
+      "categoria": "Forense, Diagnostico y Limpieza",
+      "patron_deteccion": "Microsoft Visual C++*Redistributable (x64)*",
+      "descripcion": "Librerias esenciales requeridas por la mayoria de juegos, programas y utilidades en Windows."
+    },
+    {
+      "id": "Git.Git",
+      "nombre": "Git",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "Git*",
+      "descripcion": "Sistema de control de versiones distribuido junto con Git Bash para Windows."
+    },
+    {
+      "id": "GitHub.cli",
+      "nombre": "GitHub CLI",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "GitHub CLI*",
+      "descripcion": "Herramienta oficial de linea de comandos (gh) para repositorios, PRs, releases e issues."
+    },
+    {
+      "id": "Microsoft.VisualStudioCode",
+      "nombre": "Visual Studio Code",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "Microsoft Visual Studio Code*",
+      "descripcion": "Editor de codigo ligero y extensible con soporte integrado para Git, depuracion y terminales."
+    },
+    {
+      "id": "Microsoft.WindowsTerminal",
+      "nombre": "Windows Terminal",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "*Windows Terminal*",
+      "descripcion": "Terminal moderna con aceleracion GPU, pestanas y perfiles para PowerShell, CMD y WSL."
+    },
+    {
+      "id": "Starship.Starship",
+      "nombre": "Starship Prompt",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "*starship*",
+      "descripcion": "Prompt minimalista, rapido y personalizable para PowerShell, Bash y otras shells."
+    },
+    {
+      "id": "OpenJS.NodeJS.LTS",
+      "nombre": "Node.js (LTS)",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "Node.js*",
+      "descripcion": "Entorno de ejecucion JavaScript de soporte extendido (LTS) con gestor de paquetes npm."
+    },
+    {
+      "id": "Python.Python.3.12",
+      "nombre": "Python 3.12",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "Python 3.12*",
+      "descripcion": "Interprete oficial de Python 3.12 (64-bit) con pip y libreria estandar."
+    },
+    {
+      "id": "Python.Python.3.13",
+      "nombre": "Python 3.13",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "Python 3.13*",
+      "descripcion": "Interprete oficial de Python 3.13 (64-bit) con pip y libreria estandar."
+    },
+    {
+      "id": "EclipseAdoptium.Temurin.21.JDK",
+      "nombre": "Java OpenJDK 21 LTS (Temurin)",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "Eclipse Temurin JDK*21*",
+      "descripcion": "Distribucion libre y certificada de Java SE 21 LTS recomendada para desarrollo y servidores."
+    },
+    {
+      "id": "Oracle.JDK.21",
+      "nombre": "Oracle Java SE JDK 21",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "Java(TM) SE Development Kit 21*",
+      "descripcion": "Kit de desarrollo oficial de Oracle Java 21 (64-bit)."
+    },
+    {
+      "id": "GoLang.Go",
+      "nombre": "Go (Golang)",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "Go Programming Language*",
+      "descripcion": "Compilador y herramientas oficiales del lenguaje de programacion Go."
+    },
+    {
+      "id": "Rustlang.Rustup",
+      "nombre": "Rust (Rustup)",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "Rustup*",
+      "descripcion": "Instalador y gestor oficial del compilador Rust y Cargo."
+    },
+    {
+      "id": "Microsoft.DotNet.SDK.8",
+      "nombre": ".NET 8 SDK",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "Microsoft .NET SDK 8*",
+      "descripcion": "SDK oficial de Microsoft .NET 8 (LTS) para compilar y ejecutar aplicaciones C# y F#."
+    },
+    {
+      "id": "Amazon.AWSCLI",
+      "nombre": "AWS CLI v2",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "AWS Command Line Interface*",
+      "descripcion": "Interfaz oficial de linea de comandos para administrar servicios de Amazon Web Services."
+    },
+    {
+      "id": "Docker.DockerDesktop",
+      "nombre": "Docker Desktop",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "Docker Desktop*",
+      "descripcion": "Entorno de contenedores para aislar bases de datos y servicios sin ensuciar Windows."
+    },
+    {
+      "id": "Postman.Postman",
+      "nombre": "Postman",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "Postman*",
+      "descripcion": "Plataforma grafica para diseno, pruebas y depuracion de APIs HTTP/REST."
+    },
+    {
+      "id": "DBeaver.DBeaver.Community",
+      "nombre": "DBeaver Community",
+      "categoria": "Programacion, Runtimes y Cloud",
+      "patron_deteccion": "DBeaver*",
+      "descripcion": "Cliente universal gratuito para bases de datos SQL (PostgreSQL, MySQL, SQL Server, Oracle, SQLite)."
+    },
+    {
+      "id": "Valve.Steam",
+      "nombre": "Steam",
+      "categoria": "Gaming, Comunicacion y Ligeras",
+      "patron_deteccion": "Steam",
+      "descripcion": "Plataforma y biblioteca principal de videojuegos para PC."
+    },
+    {
+      "id": "EpicGames.EpicGamesLauncher",
+      "nombre": "Epic Games Launcher",
+      "categoria": "Gaming, Comunicacion y Ligeras",
+      "patron_deteccion": "Epic Games Launcher",
+      "descripcion": "Cliente oficial de la tienda Epic Games y Unreal Engine."
+    },
+    {
+      "id": "Playnite.Playnite",
+      "nombre": "Playnite",
+      "categoria": "Gaming, Comunicacion y Ligeras",
+      "patron_deteccion": "Playnite*",
+      "descripcion": "Lanzador open-source ligero que unifica bibliotecas de Steam, Epic, GOG y emuladores."
+    },
+    {
+      "id": "Discord.Discord",
+      "nombre": "Discord",
+      "categoria": "Gaming, Comunicacion y Ligeras",
+      "patron_deteccion": "Discord",
+      "descripcion": "Cliente oficial de comunicacion por voz, video y chat para comunidades."
+    },
+    {
+      "id": "Vencord.Vesktop",
+      "nombre": "Vesktop (Discord Ligero)",
+      "categoria": "Gaming, Comunicacion y Ligeras",
+      "patron_deteccion": "Vesktop*",
+      "descripcion": "Cliente alternativo mas ligero y limpio para Discord con mejoras de privacidad integradas."
+    },
+    {
+      "id": "Spotify.Spotify",
+      "nombre": "Spotify",
+      "categoria": "Gaming, Comunicacion y Ligeras",
+      "patron_deteccion": "Spotify*",
+      "descripcion": "Cliente oficial de streaming de musica y podcasts."
+    },
+    {
+      "id": "KRTirtho.Spotube",
+      "nombre": "Spotube (Alternativa Ligera)",
+      "categoria": "Gaming, Comunicacion y Ligeras",
+      "patron_deteccion": "Spotube*",
+      "descripcion": "Cliente musical ligero y de codigo abierto compatible con listas de reproduccion de Spotify."
+    },
+    {
+      "id": "OBSProject.OBSStudio",
+      "nombre": "OBS Studio",
+      "categoria": "Gaming, Comunicacion y Ligeras",
+      "patron_deteccion": "OBS Studio*",
+      "descripcion": "Estudio libre y de alto rendimiento para grabacion de pantalla y transmision en vivo."
+    },
+    {
       "id": "VideoLAN.VLC",
       "nombre": "VLC Media Player",
-      "categoria": "Multimedia y Ofimatica",
+      "categoria": "Multimedia, Seguridad y Red",
       "patron_deteccion": "VLC media player*",
       "descripcion": "Reproductor multimedia universal con todos los codecs de audio y video integrados."
     },
     {
       "id": "TheDocumentFoundation.LibreOffice",
       "nombre": "LibreOffice",
-      "categoria": "Multimedia y Ofimatica",
+      "categoria": "Multimedia, Seguridad y Red",
       "patron_deteccion": "LibreOffice*",
       "descripcion": "Suite ofimatica completa y gratuita compatible con documentos Word, Excel y PowerPoint."
     },
     {
-      "id": "Microsoft.VCRedist.2015+.x64",
-      "nombre": "Microsoft Visual C++ 2015-2022 Redistributable (x64)",
-      "categoria": "Runtimes y Diagnostico",
-      "patron_deteccion": "Microsoft Visual C++ 2015-2022 Redistributable (x64)*",
-      "descripcion": "Librerias esenciales requeridas por la mayoria de juegos, programas y utilidades en Windows."
+      "id": "GIMP.GIMP.3",
+      "nombre": "GIMP 3",
+      "categoria": "Multimedia, Seguridad y Red",
+      "patron_deteccion": "GIMP*",
+      "descripcion": "Editor avanzado y gratuito de imagenes y retoque fotografico."
     },
     {
-      "id": "CrystalDewWorld.CrystalDiskInfo",
-      "nombre": "CrystalDiskInfo",
-      "categoria": "Runtimes y Diagnostico",
-      "patron_deteccion": "CrystalDiskInfo*",
-      "descripcion": "Visor grafico detallado de salud SMART, horas de encendido y temperatura para SSD/NVMe/HDD."
+      "id": "Audacity.Audacity",
+      "nombre": "Audacity",
+      "categoria": "Multimedia, Seguridad y Red",
+      "patron_deteccion": "Audacity*",
+      "descripcion": "Editor y grabador multipista de audio libre y liviano."
     },
     {
-      "id": "CPUID.HWMonitor",
-      "nombre": "CPUID HWMonitor",
-      "categoria": "Runtimes y Diagnostico",
-      "patron_deteccion": "CPUID HWMonitor*",
-      "descripcion": "Monitor de sensores termicos de CPU, GPU, placa base, voltajes y velocidad de ventiladores."
+      "id": "Bitwarden.Bitwarden",
+      "nombre": "Bitwarden",
+      "categoria": "Multimedia, Seguridad y Red",
+      "patron_deteccion": "Bitwarden*",
+      "descripcion": "Gestor de contrasenas cifrado y de codigo abierto con sincronizacion multiplataforma."
+    },
+    {
+      "id": "KeePassXCTeam.KeePassXC",
+      "nombre": "KeePassXC",
+      "categoria": "Multimedia, Seguridad y Red",
+      "patron_deteccion": "KeePassXC*",
+      "descripcion": "Gestor de contrasenas 100% local y sin nube con cifrado fuerte (.kdbx)."
+    },
+    {
+      "id": "Tailscale.Tailscale",
+      "nombre": "Tailscale",
+      "categoria": "Multimedia, Seguridad y Red",
+      "patron_deteccion": "Tailscale*",
+      "descripcion": "Red privada en malla basada en WireGuard para conectar equipos propios de forma segura."
+    },
+    {
+      "id": "qBittorrent.qBittorrent",
+      "nombre": "qBittorrent",
+      "categoria": "Multimedia, Seguridad y Red",
+      "patron_deteccion": "qBittorrent*",
+      "descripcion": "Cliente BitTorrent libre, ligero y sin publicidad."
     }
   ]
 }

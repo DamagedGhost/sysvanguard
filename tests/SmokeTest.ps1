@@ -243,17 +243,26 @@ $ps.Runspace = $rs
     $requiredControls = @(
         'CmbTemaGui',
         'BtnTabPanel', 'BtnTabSondeo', 'BtnTabTweaks', 'BtnTabSoftware', 'BtnTabComparativa',
-        'ViewPanel', 'TxtPanelEquipo', 'TxtPanelEntrada', 'TxtPanelCorridas', 'TxtPanelTweaks', 'TxtPanelReinicio', 'TxtPanelWinget',
+        'ViewPanel', 'TxtPanelEquipo', 'TxtPanelEntrada', 'TxtPanelCorridas', 'TxtPanelTweaks', 'TxtPanelReinicio', 'TxtPanelWinget', 'BtnPanelUbicacion',
         'BtnSubAjustesTodo', 'BtnSubAjustesSistema', 'BtnSubAjustesNavegadores',
         'PanelTweakQuickButtons', 'PanelTweaksCol1', 'PanelTweaksCol2',
-        'PanelSoftwareKits', 'BtnInstalarSoftware', 'BtnActualizarSoftware', 'BtnDesinstalarSoftware',
-        'GridComparativa', 'GridHistorial', 'TxtEmptyComparativa', 'TxtEmptyHistorial', 'BtnAbrirReportes', 'PrgBusy', 'BtnCancelarTarea', 'TxtStatusMeta'
+        'TxtBuscarSoftware', 'CmbCategoriaSoftware', 'PanelSoftwareKits', 'BtnInstalarSoftware', 'BtnActualizarSoftware', 'BtnDesinstalarSoftware',
+        'GridComparativa', 'GridHistorial', 'TxtEmptyComparativa', 'TxtEmptyHistorial', 'BtnAbrirReportes', 'BtnAbrirCarpetaApp', 'BtnAbrirCarpetaDatos', 'BtnEliminarSinRastro', 'PrgBusy', 'BtnCancelarTarea', 'TxtStatusMeta'
     )
     foreach ($ctrl in $requiredControls) {
         if (-not $win.FindName($ctrl)) { throw "Control XAML faltante: $ctrl" }
     }
 
+    $winDefTheme = Get-WindowsDefaultGuiTheme
+    if ($winDefTheme -notin @('Claro', 'Oscuro')) {
+        throw "Get-WindowsDefaultGuiTheme devolvio un valor inesperado: $winDefTheme"
+    }
+
     $bgRef = $win.Resources['bg']
+    $appliedSys = Set-GuiTheme -Window $win -ThemeName 'Sistema'
+    if ($appliedSys -ne $winDefTheme) {
+        throw "Set-GuiTheme 'Sistema' no aplico el tema predeterminado de Windows ($winDefTheme vs $appliedSys)."
+    }
     [void](Set-GuiTheme -Window $win -ThemeName 'Oscuro')
     if (-not [object]::ReferenceEquals($bgRef, $win.Resources['bg']) -or $bgRef.Color.ToString() -ne '#FF141619') {
         throw "Set-GuiTheme 'Oscuro' reemplazo el SolidColorBrush o no aplico #141619 (actual: $($bgRef.Color))."

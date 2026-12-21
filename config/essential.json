@@ -76,6 +76,12 @@
                                                                            "OriginalValue":  "\u003cRemoveEntry\u003e"
                                                                        }
                                                                    ],
+                                                      "InvokeScript":  [
+                                                                           "Get-ScheduledTask -TaskPath \"\\SoftLanding\\*\" -ErrorAction SilentlyContinue | Disable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null"
+                                                                       ],
+                                                      "UndoScript":  [
+                                                                         "Get-ScheduledTask -TaskPath \"\\SoftLanding\\*\" -ErrorAction SilentlyContinue | Enable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null"
+                                                                     ],
                                                       "requiere_reinicio":  false
                                                   },
                     "WPFTweaksDeliveryOptimization":  {
@@ -261,7 +267,80 @@
                                                                  }
                                                              ],
                                                 "requiere_reinicio":  true
-                                            }
+                                            },
+                    "SVTweaksDisableMaps":  {
+                                                "nombre":  "Desactivar servicio de Mapas sin conexión (MapsBroker)",
+                                                "descripcion":  "Deshabilita el servicio Administrador de mapas descargados (MapsBroker) y su tarea programada MapsToastTask para eliminar actividad innecesaria en segundo plano.",
+                                                "categoria_riesgo":  "Seguro",
+                                                "advertencia_riesgo":  "Solo afecta la descarga y actualización de mapas sin conexión en la app Mapas de Windows. No afecta Google Maps, navegadores ni servicios de ubicación.",
+                                                "fuente_original":  {
+                                                                        "id":  "SVTweaksDisableMaps",
+                                                                        "autor":  "SysVanguard",
+                                                                        "link":  ""
+                                                                    },
+                                                "InvokeScript":  [
+                                                                     "if (Get-Service -Name MapsBroker -ErrorAction SilentlyContinue) { Stop-Service -Name MapsBroker -Force -ErrorAction SilentlyContinue; Set-Service -Name MapsBroker -StartupType Disabled -ErrorAction SilentlyContinue }",
+                                                                     "Get-ScheduledTask -TaskPath \"\\Microsoft\\Windows\\Maps\\\" -TaskName \"MapsToastTask\" -ErrorAction SilentlyContinue | Disable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null"
+                                                                 ],
+                                                "UndoScript":  [
+                                                                   "if (Get-Service -Name MapsBroker -ErrorAction SilentlyContinue) { Set-Service -Name MapsBroker -StartupType Automatic -ErrorAction SilentlyContinue }",
+                                                                   "Get-ScheduledTask -TaskPath \"\\Microsoft\\Windows\\Maps\\\" -TaskName \"MapsToastTask\" -ErrorAction SilentlyContinue | Enable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null"
+                                                               ],
+                                                "requiere_reinicio":  false
+                                            },
+                    "SVTweaksDisableGameDVR":  {
+                                                   "nombre":  "Desactivar Xbox Game Bar y grabación en segundo plano (GameDVR)",
+                                                   "descripcion":  "Desactiva la grabación en segundo plano y el overlay de Xbox Game Bar mediante directivas y claves del Registro, sin desinstalar paquetes de Xbox ni afectar la sesión de Microsoft.",
+                                                   "categoria_riesgo":  "Seguro",
+                                                   "advertencia_riesgo":  "Solo desactiva la grabación de clips y el overlay con Win+G. No afecta juegos, Minecraft Launcher ni la app de Xbox. Es 100% reversible.",
+                                                   "fuente_original":  {
+                                                                           "id":  "SVTweaksDisableGameDVR",
+                                                                           "autor":  "SysVanguard",
+                                                                           "link":  ""
+                                                                       },
+                                                   "registry":  [
+                                                                    {
+                                                                        "Path":  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR",
+                                                                        "Name":  "AppCaptureEnabled",
+                                                                        "Value":  "0",
+                                                                        "Type":  "DWord",
+                                                                        "OriginalValue":  "1"
+                                                                    },
+                                                                    {
+                                                                        "Path":  "HKCU:\\System\\GameConfigStore",
+                                                                        "Name":  "GameDVR_Enabled",
+                                                                        "Value":  "0",
+                                                                        "Type":  "DWord",
+                                                                        "OriginalValue":  "1"
+                                                                    },
+                                                                    {
+                                                                        "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR",
+                                                                        "Name":  "AllowGameDVR",
+                                                                        "Value":  "0",
+                                                                        "Type":  "DWord",
+                                                                        "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                    }
+                                                                ],
+                                                   "requiere_reinicio":  false
+                                               },
+                    "SVTweaksDisableTelemetryTasks":  {
+                                                          "nombre":  "Desactivar tareas programadas de telemetría y compatibilidad",
+                                                          "descripcion":  "Deshabilita las tareas Microsoft Compatibility Appraiser (CompatTelRunner), SustainabilityTelemetry y ShowFeedbackToast para evitar picos de CPU/disco en segundo plano y avisos de feedback.",
+                                                          "categoria_riesgo":  "Seguro",
+                                                          "advertencia_riesgo":  "No afecta el uso diario, parches de seguridad, planes de energía ni logros de Xbox. Solo evita escaneos automáticos de compatibilidad para upgrades, métricas de sostenibilidad y pop-ups de opinión.",
+                                                          "fuente_original":  {
+                                                                                  "id":  "SVTweaksDisableTelemetryTasks",
+                                                                                  "autor":  "SysVanguard",
+                                                                                  "link":  ""
+                                                                              },
+                                                          "InvokeScript":  [
+                                                                               "foreach ($t in @(@{P=\"\\Microsoft\\Windows\\Application Experience\\\";N=\"Microsoft Compatibility Appraiser\"},@{P=\"\\Microsoft\\Windows\\Application Experience\\\";N=\"Microsoft Compatibility Appraiser Exp\"},@{P=\"\\Microsoft\\Windows\\Sustainability\\\";N=\"SustainabilityTelemetry\"},@{P=\"\\Microsoft\\Windows\\PerformanceTrace\\\";N=\"ShowFeedbackToast\"})) { Get-ScheduledTask -TaskPath $t.P -TaskName $t.N -ErrorAction SilentlyContinue | Disable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null }"
+                                                                           ],
+                                                          "UndoScript":  [
+                                                                             "foreach ($t in @(@{P=\"\\Microsoft\\Windows\\Application Experience\\\";N=\"Microsoft Compatibility Appraiser\"},@{P=\"\\Microsoft\\Windows\\Application Experience\\\";N=\"Microsoft Compatibility Appraiser Exp\"},@{P=\"\\Microsoft\\Windows\\Sustainability\\\";N=\"SustainabilityTelemetry\"},@{P=\"\\Microsoft\\Windows\\PerformanceTrace\\\";N=\"ShowFeedbackToast\"})) { Get-ScheduledTask -TaskPath $t.P -TaskName $t.N -ErrorAction SilentlyContinue | Enable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null }"
+                                                                         ],
+                                                          "requiere_reinicio":  false
+                                                      }
                 },
     "Navegadores":  {
                         "WPFTweaksEdgeDebloat":  {
@@ -655,7 +734,28 @@
                                                                      "Set-ItemProperty -Path \"HKLM:\\SYSTEM\\CurrentControlSet\\Control\" -Name SvcHostSplitThresholdInKB -Value 380000 -Type DWord"
                                                                  ],
                                                   "requiere_reinicio":  true
-                                              }
+                                              },
+                        "SVTweaksExcludeWUDrivers":  {
+                                                         "nombre":  "Evitar que Windows Update sobrescriba drivers automáticamente",
+                                                         "descripcion":  "Aplica la directiva ExcludeWUDriversInQualityUpdate para impedir que Windows Update instale o reemplace controladores de GPU, audio o chipset durante actualizaciones de calidad.",
+                                                         "categoria_riesgo":  "RiesgoMedio",
+                                                         "advertencia_riesgo":  "Windows Update seguirá instalando parches de seguridad normalmente, pero ya no actualizará controladores automáticamente (deberás actualizar drivers de NVIDIA/AMD/hardware de forma manual). Puede mostrar el aviso informativo \u0027administrado por su organización\u0027 en Windows Update.",
+                                                         "fuente_original":  {
+                                                                                 "id":  "SVTweaksExcludeWUDrivers",
+                                                                                 "autor":  "SysVanguard",
+                                                                                 "link":  ""
+                                                                             },
+                                                         "registry":  [
+                                                                          {
+                                                                              "Path":  "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+                                                                              "Name":  "ExcludeWUDriversInQualityUpdate",
+                                                                              "Value":  "1",
+                                                                              "Type":  "DWord",
+                                                                              "OriginalValue":  "\u003cRemoveEntry\u003e"
+                                                                          }
+                                                                      ],
+                                                         "requiere_reinicio":  true
+                                                     }
                     },
     "RiesgoCritico":  {
                           "WPFTweaksDisableStoreSearch":  {

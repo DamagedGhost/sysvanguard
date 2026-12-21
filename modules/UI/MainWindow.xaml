@@ -231,10 +231,9 @@
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,14,0">
                     <TextBlock Text="TEMA:" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource inkDim}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <ComboBox x:Name="CmbTemaGui" Width="82" SelectedIndex="0" Padding="6,3" FontSize="11.5" VerticalAlignment="Center" ToolTip="Tema visual de la interfaz grafica">
-                        <ComboBoxItem Content="Ghost"/>
-                        <ComboBoxItem Content="Oscuro"/>
+                    <ComboBox x:Name="CmbTemaGui" Width="88" SelectedIndex="0" Padding="6,3" FontSize="11.5" VerticalAlignment="Center" ToolTip="Inicia con el tema predeterminado de Windows; permite cambiar entre Claro y Oscuro">
                         <ComboBoxItem Content="Claro"/>
+                        <ComboBoxItem Content="Oscuro"/>
                     </ComboBox>
                 </StackPanel>
 
@@ -328,13 +327,20 @@
                             </UniformGrid>
 
                             <Border Grid.Row="2" BorderBrush="{StaticResource line}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="ACCESOS RAPIDOS:" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource inkDim}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                    <Button x:Name="BtnIrDiagnostico" Content="Ir a 02 DIAGNOSTICO" Style="{StaticResource SecondaryButton}"/>
-                                    <Button x:Name="BtnIrAjustes" Content="Ir a 03 AJUSTES" Style="{StaticResource SecondaryButton}"/>
-                                    <Button x:Name="BtnIrSoftware" Content="Ir a 04 SOFTWARE" Style="{StaticResource SecondaryButton}"/>
-                                    <Button x:Name="BtnIrArchivo" Content="Ir a 05 ARCHIVO" Style="{StaticResource SecondaryButton}"/>
-                                </StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="ACCESOS RAPIDOS:" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource inkDim}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <Button x:Name="BtnIrDiagnostico" Content="Ir a 02 DIAGNOSTICO" Style="{StaticResource SecondaryButton}"/>
+                                        <Button x:Name="BtnIrAjustes" Content="Ir a 03 AJUSTES" Style="{StaticResource SecondaryButton}"/>
+                                        <Button x:Name="BtnIrSoftware" Content="Ir a 04 SOFTWARE" Style="{StaticResource SecondaryButton}"/>
+                                        <Button x:Name="BtnIrArchivo" Content="Ir a 05 ARCHIVO" Style="{StaticResource SecondaryButton}"/>
+                                    </StackPanel>
+                                    <Button x:Name="BtnPanelUbicacion" Grid.Column="1" Content="Ubicacion de Archivos" Style="{StaticResource SecondaryButton}" ToolTip="Muestra todas las rutas que utiliza SysVanguard en este equipo"/>
+                                </Grid>
                             </Border>
                         </Grid>
                     </Grid>
@@ -477,18 +483,33 @@
                 </Grid.RowDefinitions>
 
                 <Border Grid.Row="0" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="12,8" Margin="0,0,0,12">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Kits:" FontWeight="Bold" Foreground="{StaticResource info}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <StackPanel>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="220"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="230"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Buscar:" FontWeight="Bold" Foreground="{StaticResource info}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox x:Name="TxtBuscarSoftware" Grid.Column="1" Padding="6,4" FontSize="12" VerticalContentAlignment="Center"
+                                     Background="{StaticResource bg}" Foreground="{StaticResource ink}" BorderBrush="{StaticResource line}" CaretBrush="{StaticResource ink}"
+                                     ToolTip="Filtra en tiempo real por nombre, ID WinGet o descripcion (ej. git, windirstat, firefox, aws)"/>
+                            <TextBlock Grid.Column="2" Text="Categoria:" FontWeight="Bold" Foreground="{StaticResource info}" VerticalAlignment="Center" Margin="14,0,8,0"/>
+                            <ComboBox x:Name="CmbCategoriaSoftware" Grid.Column="3" SelectedIndex="0" Padding="6,4" FontSize="12" VerticalAlignment="Center"
+                                      ToolTip="Filtra el catalogo por categoria"/>
+                            <StackPanel Grid.Column="5" Orientation="Horizontal">
+                                <Button x:Name="BtnSwSelNinguno" Content="Desmarcar Todos" Style="{StaticResource SecondaryButton}"/>
+                                <Button x:Name="BtnRefrescarSoftware" Content="Refrescar Instalados" Style="{StaticResource SecondaryButton}"/>
+                            </StackPanel>
+                        </Grid>
+                        <WrapPanel VerticalAlignment="Center">
+                            <TextBlock Text="Kits:" FontWeight="Bold" Foreground="{StaticResource info}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <WrapPanel x:Name="PanelSoftwareKits" VerticalAlignment="Center"/>
-                            <Button x:Name="BtnSwSelNinguno" Content="Desmarcar Todos" Style="{StaticResource SecondaryButton}"/>
-                        </StackPanel>
-                        <Button x:Name="BtnRefrescarSoftware" Grid.Column="1" Content="Refrescar Programas Instalados" Style="{StaticResource SecondaryButton}"/>
-                    </Grid>
+                        </WrapPanel>
+                    </StackPanel>
                 </Border>
 
                 <Grid Grid.Row="1">
@@ -537,11 +558,20 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
-                    <TextBlock Text="05 // ARCHIVO — COMPARATIVA (ANTES VS. AHORA) E HISTORIAL DEL EQUIPO" FontFamily="Georgia" FontSize="14" FontWeight="Bold" Foreground="{StaticResource info}" VerticalAlignment="Center"/>
-                    <Button x:Name="BtnRefrescarHist" Content="Actualizar Tablas" Style="{StaticResource SecondaryButton}" Margin="16,0,0,0"/>
-                    <Button x:Name="BtnAbrirReportes" Content="Abrir Reporte HTML Anterior" Style="{StaticResource SecondaryButton}"/>
-                </StackPanel>
+                <Grid Grid.Row="0" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <WrapPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock Text="05 // ARCHIVO — COMPARATIVA E HISTORIAL" FontFamily="Georgia" FontSize="14" FontWeight="Bold" Foreground="{StaticResource info}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <Button x:Name="BtnRefrescarHist" Content="Actualizar Tablas" Style="{StaticResource SecondaryButton}"/>
+                        <Button x:Name="BtnAbrirReportes" Content="Abrir Reporte HTML" Style="{StaticResource SecondaryButton}"/>
+                        <Button x:Name="BtnAbrirCarpetaApp" Content="Carpeta Programa" Style="{StaticResource SecondaryButton}" ToolTip="Abre la carpeta donde esta ubicado SysVanguard"/>
+                        <Button x:Name="BtnAbrirCarpetaDatos" Content="Carpeta Datos (SondeoPC)" Style="{StaticResource SecondaryButton}" ToolTip="Abre %ProgramData%\SondeoPC (historial.json y tweaks_state.json)"/>
+                    </WrapPanel>
+                    <Button x:Name="BtnEliminarSinRastro" Grid.Column="1" Content="Borrar SysVanguard sin Rastro" Style="{StaticResource DangerButton}" VerticalAlignment="Center" ToolTip="Elimina los datos locales (%ProgramData%\SondeoPC) y desinstala SysVanguard del equipo"/>
+                </Grid>
 
                 <Border Grid.Row="1" Background="{StaticResource panel}" BorderBrush="{StaticResource line}" BorderThickness="1" CornerRadius="0" Padding="12">
                     <Grid>

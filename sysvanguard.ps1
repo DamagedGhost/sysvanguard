@@ -41,6 +41,7 @@ function Show-SysVanguardBanner {
     Write-Host "=======================================================================" -ForegroundColor Cyan
     Write-Host "  SYSVANGUARD v$ScriptVersion - Suite de Auditoria y Mantenimiento Tecnico" -ForegroundColor Yellow
     Write-Host "  Equipo: $env:COMPUTERNAME | Usuario: $env:USERNAME | Historial: $estadoBase" -ForegroundColor DarkGray
+    Write-Host "  [DEPRECADO] Interfaz en consola deprecada. Usa '-Gui' para la ventana grafica." -ForegroundColor Yellow
     Write-Host "=======================================================================" -ForegroundColor Cyan
     Write-Host ""
 }
@@ -289,8 +290,9 @@ if ($Gui) {
     exit 0
 }
 
-# ---------- Modo no interactivo por parametro CLI (-Preset) ----------
+# ---------- Modo no interactivo por parametro CLI (-Preset) [DEPRECADO] ----------
 if ($PresetName) {
+    Write-Host "[DEPRECADO] El despliegue por consola (CLI -Preset) esta deprecado y se mantiene solo por compatibilidad. Se recomienda usar -Gui." -ForegroundColor Yellow
     if ($presets.Contains($PresetName)) {
         $p = $presets[$PresetName]
         $etq = if ($p.Etiqueta) { $p.Etiqueta } else { $PresetName }
