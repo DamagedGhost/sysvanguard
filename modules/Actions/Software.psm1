@@ -104,9 +104,12 @@ function Test-CuratedPackageInstalled {
     param([string]$DetectionPattern)
     if (-not $DetectionPattern) { return $false }
     $installedNames = Get-InstalledDisplayNamesFast
+    $patterns = @($DetectionPattern -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     foreach ($n in $installedNames) {
-        if ($n -like $DetectionPattern) {
-            return $true
+        foreach ($pat in $patterns) {
+            if ($n -like $pat) {
+                return $true
+            }
         }
     }
     return $false
@@ -123,11 +126,15 @@ function Get-SoftwareCatalogWithStatus {
         $pattern = $pkg.patron_deteccion
         $isInstalled = $false
         if ($pattern) {
+            $patterns = @($pattern -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
             foreach ($n in $installedNames) {
-                if ($n -like $pattern) {
-                    $isInstalled = $true
-                    break
+                foreach ($pat in $patterns) {
+                    if ($n -like $pat) {
+                        $isInstalled = $true
+                        break
+                    }
                 }
+                if ($isInstalled) { break }
             }
         }
         [PSCustomObject]@{

@@ -66,7 +66,7 @@ foreach ($sec in $sectionNames) {
         if ($null -eq $p.Value.PSObject.Properties['requiere_reinicio']) {
             throw "Falta propiedad 'requiere_reinicio' en tweak $($p.Name)"
         }
-        foreach ($field in @('InvokeScript', 'UndoScript')) {
+        foreach ($field in @('InvokeScript', 'UndoScript', 'CheckScript')) {
             if ($p.Value.PSObject.Properties[$field] -and $p.Value.$field) {
                 $code = ($p.Value.$field -join "`n")
                 $t = $null; $e = $null
@@ -83,7 +83,12 @@ if (-not ($essential.Navegadores.PSObject.Properties['WPFTweaksEdgeDebloat']) -o
 if (@($software.Paquetes).Count -eq 0 -or -not ($software.Paquetes.id -contains 'Zen-Team.Zen-Browser')) {
     throw "Catalogo software.json incompleto o falta Zen-Team.Zen-Browser"
 }
-Write-Host "[PASS] 2. Configuracion validada (v$appVersion | $($jsonFiles.Count) JSON | $($sectionNames.Count) secciones / $expectedTweakCount tweaks | $scriptBlocksChecked scriptblocks | $(@($software.Paquetes).Count) paquetes WinGet)." -ForegroundColor Green
+$iconsDir = Join-Path $root "assets\icons"
+$missingIcons = @($software.Paquetes | Where-Object { -not (Test-Path -LiteralPath (Join-Path $iconsDir "$($_.id).png")) } | ForEach-Object { $_.id })
+if ($missingIcons.Count -gt 0) {
+    throw "Faltan $($missingIcons.Count) icono(s) PNG en assets\icons\: $($missingIcons -join ', ')"
+}
+Write-Host "[PASS] 2. Configuracion validada (v$appVersion | $($jsonFiles.Count) JSON | $($sectionNames.Count) secciones / $expectedTweakCount tweaks | $scriptBlocksChecked scriptblocks | $(@($software.Paquetes).Count) paquetes WinGet + iconos PNG)." -ForegroundColor Green
 
 # 3. Controles de seguridad y resolucion dinamica de catalogos + codigos WinGet
 $lol = Resolve-PersistenceTarget -RawCommand "powershell.exe" -RawArguments "-w hidden -enc ZQBjAGgAbwAgAGgAaQA="
@@ -175,22 +180,27 @@ try {
     if ($repHtml -notmatch '@media print') {
         throw "Falta hoja de estilos @media print en New-HtmlReport."
     }
-    if ($repHtml -match 'Georgia|Bahnschrift|TELEMETRIA Y DIAGNOSTICO DE SISTEMA|repeating-linear-gradient') {
-        throw "El reporte HTML estandar aun contiene fuentes o elementos de la estetica antigua (Georgia/Bahnschrift/scanlines)."
+    if ($repHtml -match 'Georgia|Bahnschrift|TELEMETRIA Y DIAGNOSTICO DE SISTEMA|repeating-linear-gradient|nav-rail') {
+        throw "El reporte HTML aun contiene fuentes o elementos legacy (Georgia/Bahnschrift/scanlines/nav-rail)."
     }
     if ($repHtml -match '<th>\*</th>') {
         throw "La tabla de hosts aun genera encabezado '*'."
     }
-    $idxFail = $repHtml.IndexOf("verdict-card fail")
-    $idxWarn = $repHtml.IndexOf("verdict-card warn")
-    $idxOk   = $repHtml.IndexOf("verdict-card ok")
+    $idxVerdict = $repHtml.IndexOf("verdict-table")
+    if ($idxVerdict -lt 0) {
+        throw "Falta tabla de veredicto 'verdict-table' en el reporte HTML."
+    }
+    $verdictSlice = $repHtml.Substring($idxVerdict, [math]::Min(4000, $repHtml.Length - $idxVerdict))
+    $idxFail = $verdictSlice.IndexOf('class="row-fail"')
+    $idxWarn = $verdictSlice.IndexOf('class="row-warn"')
+    $idxOk   = $verdictSlice.IndexOf('class="row-ok"')
     if ($idxFail -lt 0 -or $idxWarn -lt 0 -or $idxOk -lt 0 -or -not ($idxFail -lt $idxWarn -and $idxWarn -lt $idxOk)) {
-        throw "Resumen de estado no ordeno las tarjetas por severidad (fail -> warn -> ok)."
+        throw "Resumen de estado no ordeno las filas por severidad (row-fail -> row-warn -> row-ok)."
     }
     $reqTokens = @(
-        'id="sec-veredicto"', 'INTEGRIDAD DISM', 'verdict-grid', 'nav-rail', '<table class="dt">', 'class="sys-meta"',
-        '<details class="long-table">', 'beforeprint', 'prefers-reduced-motion', 'meter-track',
-        '--bg: #FFFFFF', 'data-theme="Estandar"',
+        'id="sec-veredicto"', 'INTEGRIDAD DISM', 'verdict-table', '<table class="dt">', 'class="sys-meta"',
+        '<details class="long-table">', 'beforeprint', 'meter-track',
+        '--bg: #121212', '#13B9C4', 'data-theme="BatteryReport"', '--bg: #FFFFFF',
         'Baja (1)', 'Severa (5)', 'Activa / Detectada (1)', 'class="row-warn"', 'class="row-fail"',
         'Items con alerta o sin firma (1)', '<th>Entrada</th>', 'Redirecciones a IPs externas: 1',
         '<tr><th>Indicador</th><th>Valor</th><th>Estado</th></tr>',
@@ -201,7 +211,7 @@ try {
             throw "Falta elemento estructural '$reqToken' en el reporte HTML."
         }
     }
-    Write-Host "[PASS] 4. Reporte HTML estandar de Windows validado (sin fuentes legacy + tabla sys-meta + Resumen ordenado/DISM + anti-XSS)." -ForegroundColor Green
+    Write-Host "[PASS] 4. Reporte HTML estilo Battery report validado (dark #121212 + cyan #13B9C4 + sys-meta + verdict-table ordenado + @media print + anti-XSS)." -ForegroundColor Green
 } finally {
     Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
 }
@@ -215,8 +225,8 @@ try {
     }
     $savedData = Import-PowerShellDataFile -LiteralPath $tmpBrand
     $savedRaw  = Get-Content -LiteralPath $tmpBrand -Raw -Encoding UTF8
-    if ($savedData.TemaGui -ne 'Claro' -or $savedData.Tema -ne 'Estandar' -or $savedRaw -notmatch '# Personaliza estos datos') {
-        throw "Save-GuiThemePreference no preservo Tema='Estandar' o los comentarios de branding.psd1."
+    if ($savedData.TemaGui -ne 'Claro' -or $savedData.Tema -ne 'Estandar' -or -not $savedData.ContainsKey('CarpetaReportes') -or $savedRaw -notmatch '# Personaliza estos datos') {
+        throw "Save-GuiThemePreference no preservo Tema='Estandar', CarpetaReportes o los comentarios de branding.psd1."
     }
 } finally {
     Remove-Item -LiteralPath $tmpBrand -Force -ErrorAction SilentlyContinue
@@ -241,20 +251,30 @@ $ps.Runspace = $rs
     [xml]$doc = Get-Content -LiteralPath $XamlFile -Raw -Encoding UTF8
     $win = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $doc))
     $requiredControls = @(
-        'CmbTemaGui', 'BtnHerramientas', 'MenuHerramientas',
-        'MenuAbrirReportes', 'MenuAbrirCarpetaReportes', 'MenuAbrirCarpetaApp', 'MenuAbrirCarpetaDatos', 'MenuUbicacionArchivos', 'MenuEliminarSinRastro',
+        'BtnConfiguracion', 'OverlayConfiguracion', 'BtnCerrarConfig',
+        'CmbTemaGui', 'TxtRutaReportes', 'BtnCambiarRutaReportes', 'BtnResetRutaReportes',
+        'TxtBrandNombre', 'TxtBrandContacto', 'BtnGuardarConfig', 'BtnAbrirCarpetaDatos', 'BtnEliminarSinRastro',
+        'BtnMasOpciones', 'MenuMasOpciones', 'MenuAbrirUltimoReporte', 'MenuExportarHistorial', 'MenuBuscarActualizaciones', 'MenuAbrirAyuda', 'MenuAcercaDe',
         'BtnTabPanel', 'BtnTabSondeo', 'BtnTabTweaks', 'BtnTabSoftware', 'BtnTabComparativa',
         'ViewPanel', 'TxtPanelEquipo', 'TxtPanelEntrada', 'TxtPanelCorridas', 'TxtPanelTweaks', 'TxtPanelReinicio', 'TxtPanelWinget',
+        'BtnPresetRapido', 'BtnPresetEntrada', 'BtnPresetSalida', 'BtnPresetSoloBm', 'CmbEtiqueta',
         'BtnSubAjustesTodo', 'BtnSubAjustesSistema', 'BtnSubAjustesNavegadores',
-        'PanelTweakQuickButtons', 'PanelTweaksCol1', 'PanelTweaksCol2',
-        'TxtBuscarSoftware', 'CmbCategoriaSoftware', 'PanelSoftwareKits', 'BtnInstalarSoftware', 'BtnActualizarSoftware', 'BtnDesinstalarSoftware',
+        'TxtBuscarTweaks', 'BtnSelActivos', 'BtnSelNinguno', 'PanelTweaksCol1', 'PanelTweaksCol2',
+        'TxtBuscarSoftware', 'PanelSoftwareCategorias', 'PanelSoftwareKits', 'PanelSoftwareCol1', 'PanelSoftwareCol2',
+        'BtnInstalarSoftware', 'BtnActualizarSoftware', 'BtnDesinstalarSoftware',
         'GridComparativa', 'GridHistorial', 'TxtEmptyComparativa', 'TxtEmptyHistorial', 'PrgBusy', 'BtnCancelarTarea', 'TxtStatusMeta', 'OverlayGoodbye'
     )
     foreach ($ctrl in $requiredControls) {
         if (-not $win.FindName($ctrl)) { throw "Control XAML faltante: $ctrl" }
     }
-    foreach ($removedCtrl in @('BtnIrDiagnostico', 'BtnIrAjustes', 'BtnIrSoftware', 'BtnIrArchivo', 'BtnPanelUbicacion', 'BtnEliminarSinRastro')) {
-        if ($win.FindName($removedCtrl)) { throw "Control obsoleto aun presente fuera del menu unificado: $removedCtrl" }
+    foreach ($removedCtrl in @('BtnHerramientas', 'MenuHerramientas', 'CmbCategoriaSoftware', 'PanelTweakQuickButtons', 'BtnIrDiagnostico', 'BtnIrAjustes', 'BtnIrSoftware', 'BtnIrArchivo', 'BtnPanelUbicacion')) {
+        if ($win.FindName($removedCtrl)) { throw "Control obsoleto aun presente: $removedCtrl" }
+    }
+
+    $cmbEtq = $win.FindName('CmbEtiqueta')
+    $etqItems = @($cmbEtq.Items | ForEach-Object { [string]$_.Content })
+    if ($etqItems.Count -ne 5 -or ($etqItems -notcontains 'Benchmark Reposo') -or ($etqItems -notcontains 'Personalizado')) {
+        throw "CmbEtiqueta debe tener 5 opciones incluyendo 'Benchmark Reposo' y 'Personalizado' (actual: $($etqItems -join ', '))."
     }
 
     foreach ($sp in $SoftwarePkgs) {
@@ -273,15 +293,23 @@ $ps.Runspace = $rs
         throw "Set-GuiTheme 'Sistema' no aplico el tema predeterminado de Windows ($winDefTheme vs $appliedSys)."
     }
     [void](Set-GuiTheme -Window $win -ThemeName 'Oscuro')
-    if (-not [object]::ReferenceEquals($bgRef, $win.Resources['bg']) -or $bgRef.Color.ToString() -ne '#FF141619') {
-        throw "Set-GuiTheme 'Oscuro' reemplazo el SolidColorBrush o no aplico #141619 (actual: $($bgRef.Color))."
+    if (-not [object]::ReferenceEquals($bgRef, $win.Resources['bg']) -or $bgRef.Color.ToString() -ne '#FF121316') {
+        throw "Set-GuiTheme 'Oscuro' reemplazo el SolidColorBrush o no aplico #121316 (actual: $($bgRef.Color))."
+    }
+    $chkTest = $win.FindName('ChkHardware')
+    if ($chkTest.Foreground.Color.ToString() -ne '#FFEAE8E3') {
+        throw "Contraste en modo Oscuro roto en CheckBox (Foreground actual: $($chkTest.Foreground.Color))."
+    }
+    $gridComp = $win.FindName('GridComparativa')
+    if ($gridComp.Background.Color.ToString() -ne '#FF181A1F') {
+        throw "Contraste en modo Oscuro roto en GridComparativa (Background actual: $($gridComp.Background.Color))."
     }
     [void](Set-GuiTheme -Window $win -ThemeName 'Claro')
-    if (-not [object]::ReferenceEquals($bgRef, $win.Resources['bg']) -or $bgRef.Color.ToString() -ne '#FFF4F6F8') {
-        throw "Set-GuiTheme 'Claro' reemplazo el SolidColorBrush o no aplico #F4F6F8 (actual: $($bgRef.Color))."
+    if (-not [object]::ReferenceEquals($bgRef, $win.Resources['bg']) -or $bgRef.Color.ToString() -ne '#FFF2F1EC') {
+        throw "Set-GuiTheme 'Claro' reemplazo el SolidColorBrush o no aplico #F2F1EC (actual: $($bgRef.Color))."
     }
 
-    return "MainWindow.xaml instanciado OK ($($win.Width)x$($win.Height), $($requiredControls.Count) controles, $(@($SoftwarePkgs).Count) iconos vectoriales y temas Claro/Oscuro verificados)"
+    return "MainWindow.xaml instanciado OK ($($win.Width)x$($win.Height), $($requiredControls.Count) controles, $(@($SoftwarePkgs).Count) iconos PNG reales y temas Oscuro/Claro con DynamicResource verificados)"
 }).AddArgument((Join-Path $root "modules\UI\MainWindow.xaml")).AddArgument((Join-Path $root "modules\UI\Gui.psm1")).AddArgument((Join-Path $root "modules\UI\Icons.psm1")).AddArgument($software.Paquetes)
 $xamlMsg = $ps.Invoke()
 if ($ps.Streams.Error.Count -gt 0) { throw $ps.Streams.Error[0].Exception }

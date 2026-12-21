@@ -175,18 +175,6 @@ function Get-HardwareStatus {
             $batteryStatus = "Bateria detectada, pero el driver no expone datos de capacidad (limitacion de WMI del equipo, no del script)"
             Write-Host "No se pudo calcular el desgaste de bateria en este equipo."
         }
-
-        try {
-            $candidateReport = Join-Path $env:TEMP "batteryreport.html"
-            $pBat = Start-Process -FilePath "powercfg.exe" -ArgumentList "/batteryreport /output `"$candidateReport`"" -WindowStyle Hidden -PassThru -ErrorAction Stop
-            if ($pBat.WaitForExit(15000) -and $pBat.ExitCode -eq 0 -and (Test-Path -LiteralPath $candidateReport)) {
-                $batteryReportPath = $candidateReport
-                Write-Host "Reporte de bateria: $batteryReportPath"
-            } elseif (-not $pBat.HasExited) {
-                try { Stop-Process -Id $pBat.Id -Force -ErrorAction SilentlyContinue } catch {}
-                Write-Host "powercfg /batteryreport excedio 15s (driver ACPI lento); se omite para evitar cuelgue." -ForegroundColor Yellow
-            }
-        } catch {}
     } else {
         Write-Host "No se detecto bateria (equipo de escritorio)"
     }

@@ -26,12 +26,13 @@ function Encode-HtmlText {
 
 function Get-ReportBranding {
     $defaults = @{
-        NombreServicio = 'SysVanguard - Informe de Diagnostico del Sistema'
-        Subtitulo      = 'Estado de hardware, seguridad, inicio y rendimiento en Windows'
-        Contacto       = ''
-        NotaPie        = 'Informe generado automaticamente. Para guardar como PDF presione Ctrl + P en su navegador.'
-        Tema           = 'Estandar'
-        TemaGui        = 'Sistema'
+        NombreServicio  = 'SysVanguard report'
+        Subtitulo       = 'Informe de diagnostico de hardware, seguridad, inicio y rendimiento'
+        Contacto        = ''
+        NotaPie         = 'Informe generado por SysVanguard. Para exportar a PDF presione Ctrl + P en su navegador.'
+        Tema            = 'Estandar'
+        TemaGui         = 'Sistema'
+        CarpetaReportes = ''
     }
     $candidatos = @(
         (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "config\branding.psd1"),
@@ -41,7 +42,7 @@ function Get-ReportBranding {
         if ($c -and (Test-Path -LiteralPath $c)) {
             try {
                 $loaded = Import-PowerShellDataFile -LiteralPath $c -ErrorAction Stop
-                foreach ($k in @('NombreServicio', 'Subtitulo', 'Contacto', 'NotaPie', 'Tema', 'TemaGui')) {
+                foreach ($k in @('NombreServicio', 'Subtitulo', 'Contacto', 'NotaPie', 'Tema', 'TemaGui', 'CarpetaReportes')) {
                     if ($loaded.ContainsKey($k) -and $null -ne $loaded[$k]) {
                         $defaults[$k] = [string]$loaded[$k]
                     }
@@ -184,16 +185,16 @@ function New-ReportSection {
         [Parameter(Mandatory = $true)][string]$Number,
         [Parameter(Mandatory = $true)][string]$Title,
         [Parameter(Mandatory = $true)][string]$Body,
-        [string]$Group = ""
+        [string]$Group = "",
+        [string]$Subtitle = ""
     )
     $cleanId   = ($Id -replace '[^a-zA-Z0-9_\-]', '')
     if (-not $cleanId) { $cleanId = 'sec-item' }
-    $safeNum   = Encode-HtmlText $Number
     $safeTitle = Encode-HtmlText $Title
-    $grpHtml   = if ($Group) { "<div class='sec-group'>$(Encode-HtmlText $Group)</div>`n  " } else { "" }
+    $subHtml   = if ($Subtitle) { "`n  <p class=`"sec-sub`">$(Encode-HtmlText $Subtitle)</p>" } else { "" }
     return @"
 <section id="$cleanId" class="report-sec" tabindex="-1">
-  $grpHtml<h2><span class="sec-num">$safeNum.</span> $safeTitle</h2>
+  <h2>$safeTitle</h2>$subHtml
   <div class="sec-body">
 $Body
   </div>
@@ -434,18 +435,32 @@ function Show-ConsoleComparison($historyPath) {
 function New-HtmlReport($data, $historyPath, $scriptVersion, [switch]$NoOpen, [string]$Tema = "") {
     Write-Host "`n=== Generando reporte HTML ===" -ForegroundColor Cyan
     $branding = Get-ReportBranding
-    $desktopPath = [Environment]::GetFolderPath('Desktop')
-    if (-not $desktopPath -or -not (Test-Path -LiteralPath $desktopPath)) {
-        $desktopPath = Join-Path $env:USERPROFILE 'Desktop'
-        if (-not (Test-Path -LiteralPath $desktopPath)) {
-            New-Item -Path $desktopPath -ItemType Directory -Force | Out-Null
+    $reportDir = ""
+    if ($branding.CarpetaReportes -and [string]$branding.CarpetaReportes.Trim()) {
+        $candDir = [string]$branding.CarpetaReportes.Trim()
+        try {
+            if (-not (Test-Path -LiteralPath $candDir)) {
+                New-Item -Path $candDir -ItemType Directory -Force -ErrorAction Stop | Out-Null
+            }
+            $reportDir = $candDir
+        } catch {
+            $reportDir = ""
+        }
+    }
+    if (-not $reportDir) {
+        $reportDir = [Environment]::GetFolderPath('Desktop')
+        if (-not $reportDir -or -not (Test-Path -LiteralPath $reportDir)) {
+            $reportDir = Join-Path $env:USERPROFILE 'Desktop'
+            if (-not (Test-Path -LiteralPath $reportDir)) {
+                New-Item -Path $reportDir -ItemType Directory -Force | Out-Null
+            }
         }
     }
     $etiquetaReporte = if ($data.Contains('Etiqueta') -and $data.Etiqueta) { [string]$data.Etiqueta } else { "General" }
     $slugEtiqueta = ($etiquetaReporte -replace '[^a-zA-Z0-9]', '').ToLower()
     if (-not $slugEtiqueta) { $slugEtiqueta = "sondeo" }
     $safeVerFile = ($scriptVersion -replace '[^0-9a-zA-Z\.\-]', '')
-    $outPath = Join-Path $desktopPath "sysvanguard-$slugEtiqueta-v$safeVerFile-$(Get-Date -Format 'yyyyMMdd-HHmmss').html"
+    $outPath = Join-Path $reportDir "sysvanguard-$slugEtiqueta-v$safeVerFile-$(Get-Date -Format 'yyyyMMdd-HHmmss').html"
 
     # ---------- Resumen / Veredicto por modulo ----------
     $resumen = @()
@@ -537,42 +552,40 @@ function New-HtmlReport($data, $historyPath, $scriptVersion, [switch]$NoOpen, [s
         @($resumen | Where-Object { $_.Clase -notin @('fail', 'warn', 'ok') })
     )
 
-    $veredictoCards = ($resumenOrdenado | ForEach-Object {
+    $veredictoRows = ($resumenOrdenado | ForEach-Object {
         $tagEstado = switch ($_.Clase) {
             'ok'    { 'Correcto' }
             'warn'  { 'Aviso' }
             default { 'Alerta' }
         }
+        $rowCls = switch ($_.Clase) {
+            'fail'  { 'row-fail' }
+            'warn'  { 'row-warn' }
+            default { 'row-ok' }
+        }
         $modName = if ($_.ContainsKey('Modulo') -and $_.Modulo) { $_.Modulo } else { 'GENERAL' }
-        @"
-<article class='verdict-card $(Encode-HtmlText $_.Clase)'>
-  <div class='verdict-top'><span class='verdict-mod'>$(Encode-HtmlText $modName)</span><span class='status-tag'>$tagEstado</span></div>
-  <p class='verdict-txt'>$(Encode-HtmlText $_.Texto)</p>
-</article>
-"@
+        "  <tr class=`"$rowCls`"><td class='col-mod'>$(Encode-HtmlText $modName)</td><td class='col-st'>$tagEstado</td><td>$(Encode-HtmlText $_.Texto)</td></tr>"
     }) -join "`n"
 
     $veredictoBody = if ($resumen.Count -gt 0) {
-        "<div class='verdict-grid'>`n$veredictoCards`n</div>"
+        "<div class='table-wrap' tabindex='0' role='region' aria-label='Resumen de estado'>`n<table class='dt verdict-table'>`n  <tr><th>Módulo</th><th>Estado</th><th>Detalle</th></tr>`n$veredictoRows`n</table>`n</div>"
     } else {
-        "<p class='badge-neutral'>Sin módulos de verificación ejecutados en esta corrida.</p>"
+        "<p class='muted'>Sin módulos de verificación ejecutados en esta corrida.</p>"
     }
 
     # ---------- Secciones estructuradas con New-ReportSection ----------
     $secState = [ordered]@{
         Num  = 0
         Html = New-Object System.Text.StringBuilder
-        Nav  = New-Object System.Collections.Generic.List[object]
     }
     $AddSection = {
-        param([string]$Id, [string]$Title, [string]$Body, [string]$Group = "")
+        param([string]$Id, [string]$Title, [string]$Body, [string]$Group = "", [string]$Subtitle = "")
         $secState.Num++
         $numStr = ('{0:D2}' -f $secState.Num)
-        [void]$secState.Html.AppendLine((New-ReportSection -Id $Id -Number $numStr -Title $Title -Body $Body -Group $Group))
-        $secState.Nav.Add([PSCustomObject]@{ Id = $Id; Number = $numStr; Title = $Title; Group = $Group })
+        [void]$secState.Html.AppendLine((New-ReportSection -Id $Id -Number $numStr -Title $Title -Body $Body -Group $Group -Subtitle $Subtitle))
     }
 
-    & $AddSection 'sec-veredicto' 'Resumen de estado' $veredictoBody ''
+    & $AddSection 'sec-veredicto' 'Resumen de estado' $veredictoBody '' 'Veredicto por módulo ordenado de mayor a menor severidad'
 
     $history = @(Get-HistoryEntries $historyPath)
     $comparaciones = @(Get-ComparisonData $history)
@@ -942,62 +955,48 @@ $(ConvertTo-ReportTable $data.Programs)
         & $AddSection 'sec-historial' "Historial de corridas en este equipo (ultimas $($ultimasCorridas.Count))" (ConvertTo-ReportTable $ultimasCorridas) 'HISTORIAL'
     }
 
-    $navBuilder = New-Object System.Text.StringBuilder
-    $lastNavGrp = '__NONE__'
-    foreach ($ne in $secState.Nav) {
-        $grpLbl = if ($ne.Group) { $ne.Group } else { 'RESUMEN' }
-        if ($grpLbl -ne $lastNavGrp) {
-            [void]$navBuilder.AppendLine("      <div class='nav-group'>$(Encode-HtmlText $grpLbl)</div>")
-            $lastNavGrp = $grpLbl
-        }
-        [void]$navBuilder.AppendLine("      <a href='#$($ne.Id)'><span class='nav-num'>$($ne.Number)</span> $(Encode-HtmlText $ne.Title)</a>")
-    }
-    $navHtml = $navBuilder.ToString()
     $secciones = $secState.Html.ToString()
 
     $safeBrandTitle = Encode-HtmlText $branding.NombreServicio
     $safeBrandSub   = Encode-HtmlText $branding.Subtitulo
     $safeContactoTr = if ($branding.Contacto) { "`n      <tr><td class='meta-k'>CONTACTO</td><td class='meta-v'>$(Encode-HtmlText $branding.Contacto)</td></tr>" } else { "" }
     $safeSoTr       = if ($data.Contains('SystemState') -and $null -ne $data.SystemState -and $data.SystemState.SO) {
-        $soTxt = "$($data.SystemState.SO) (Build $($data.SystemState.Build))"
-        "`n      <tr><td class='meta-k'>SISTEMA OPERATIVO</td><td class='meta-v'>$(Encode-HtmlText $soTxt)</td></tr>"
+        "`n      <tr><td class='meta-k'>SISTEMA OPERATIVO</td><td class='meta-v'>$(Encode-HtmlText $data.SystemState.SO)</td></tr>" +
+        "`n      <tr><td class='meta-k'>COMPILACIÓN</td><td class='meta-v'>$(Encode-HtmlText $data.SystemState.Build)</td></tr>" +
+        $(if ($null -ne $data.SystemState.UptimeDias) { "`n      <tr><td class='meta-k'>TIEMPO DE ACTIVIDAD</td><td class='meta-v'>$(Encode-HtmlText "$($data.SystemState.UptimeDias) días")</td></tr>" } else { "" })
     } else { "" }
     $safeNotaPie    = Encode-HtmlText $branding.NotaPie
     $safeEtiqueta   = Encode-HtmlText $etiquetaReporte
     $safeMachine    = Encode-HtmlText $env:COMPUTERNAME
     $safeVersion    = Encode-HtmlText $scriptVersion
     $safeHistPath   = Encode-HtmlText $historyPath
-    $safeReportTime = Get-Date -Format 'dd/MM/yyyy HH:mm:ss'
+    $safeReportTime = Get-Date -Format 'yyyy-MM-dd  HH:mm:ss'
 
     $html = @"
 <!DOCTYPE html>
-<html lang="es" data-theme="Estandar">
+<html lang="es" data-theme="BatteryReport">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="dark">
 <title>$safeBrandTitle [$safeEtiqueta] - $(Get-Date -Format 'dd/MM/yyyy HH:mm')</title>
 <style>
   :root {
-    color-scheme: light;
-    --font-ui: "Segoe UI", -apple-system, BlinkMacSystemFont, Tahoma, Arial, sans-serif;
+    color-scheme: dark;
+    --font-ui: "Segoe UI", Tahoma, Arial, sans-serif;
     --font-mono: "Cascadia Mono", Consolas, "Courier New", monospace;
-    --bg: #FFFFFF;
-    --panel: #FFFFFF;
-    --panel2: #F7F8FA;
-    --line: #E0E4EA;
-    --lineSubtle: #ECEFF4;
-    --ink: #1B1B1B;
-    --inkDim: #5F6773;
-    --accent: #0067C0;
-    --accentSoft: #EEF5FC;
-    --ok: #107C10;
-    --okBg: #EFF8EF;
-    --warn: #9D5D00;
-    --warnBg: #FFF8E6;
-    --bad: #C42B1C;
-    --badInk: #A4262C;
-    --badBg: #FDF2F2;
+    --bg: #121212;
+    --rowA: #222222;
+    --rowB: #191B24;
+    --ink: #E2E2E2;
+    --inkDim: #8C8C8C;
+    --headLbl: #A6A6A6;
+    --accent: #13B9C4;
+    --ok: #5EC978;
+    --warn: #E8B14A;
+    --warnBg: #332818;
+    --bad: #E06B82;
+    --badBg: #3B1D2A;
   }
   * { box-sizing: border-box; }
   body {
@@ -1005,331 +1004,209 @@ $(ConvertTo-ReportTable $data.Programs)
     background: var(--bg);
     color: var(--ink);
     margin: 0;
-    padding: 2rem 2.25rem 3rem;
-    line-height: 1.5;
+    padding: 0;
+    line-height: 1.48;
+    font-size: 13.5px;
     -webkit-font-smoothing: antialiased;
   }
-  .page-wrap { max-width: 1180px; margin: 0 auto; }
+  .page-wrap {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 40px 32px 64px;
+  }
   .report-header {
-    border-bottom: 2px solid var(--line);
-    padding-bottom: 1.35rem;
-    margin-bottom: 1.75rem;
+    margin-bottom: 2.2rem;
   }
   h1 {
-    font-family: var(--font-ui);
+    font-family: "Segoe UI Light", "Segoe UI", Tahoma, sans-serif;
     font-weight: 300;
-    font-size: 2.05rem;
-    color: var(--ink);
-    letter-spacing: -0.01em;
-    margin: 0 0 0.25rem 0;
-  }
-  .subtitle {
-    color: var(--inkDim);
-    margin: 0 0 1.15rem 0;
-    font-size: 0.96rem;
-  }
-  .badge-stage {
-    background: var(--accentSoft);
+    font-size: 2.55rem;
     color: var(--accent);
-    border: 1px solid #C5DCF2;
-    padding: 3px 10px;
-    border-radius: 4px;
-    font-size: 0.8rem;
-    font-weight: 600;
-    display: inline-block;
-    margin-left: 10px;
-    vertical-align: middle;
+    letter-spacing: -0.01em;
+    margin: 0 0 1.4rem 0;
+    line-height: 1.15;
   }
   table.sys-meta {
     width: auto;
-    min-width: 340px;
+    border-collapse: collapse;
     border: none;
     background: transparent;
-    border-collapse: collapse;
     margin: 0;
   }
   table.sys-meta td {
     border: none;
-    background: transparent !important;
-    padding: 3px 18px 3px 0;
-    font-family: var(--font-ui);
+    background: transparent;
+    padding: 4px 36px 4px 0;
     font-size: 0.86rem;
+    vertical-align: top;
   }
   table.sys-meta td.meta-k {
-    color: var(--inkDim);
+    color: var(--headLbl);
     font-size: 0.76rem;
-    font-weight: 600;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
     white-space: nowrap;
   }
   table.sys-meta td.meta-v {
-    color: var(--ink);
-    font-weight: 600;
+    color: #E6E6E6;
   }
-  .report-shell {
-    display: grid;
-    grid-template-columns: 225px minmax(0, 1fr);
-    gap: 2rem;
-    align-items: start;
-  }
-  .nav-rail {
-    position: sticky;
-    top: 1.25rem;
-    max-height: calc(100vh - 2.5rem);
-    overflow-y: auto;
-    background: var(--panel2);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 0.85rem;
-    scroll-target-group: auto;
-  }
-  .nav-rail-title {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--inkDim);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    padding-bottom: 0.45rem;
-    border-bottom: 1px solid var(--line);
-    margin-bottom: 0.45rem;
-  }
-  .nav-group {
-    font-size: 0.71rem;
-    font-weight: 600;
-    color: var(--inkDim);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    margin: 0.75rem 0 0.25rem 0;
-    padding-top: 0.35rem;
-    border-top: 1px solid var(--lineSubtle);
-  }
-  .nav-group:first-of-type { margin-top: 0.3rem; border-top: none; padding-top: 0; }
-  .nav-rail a {
-    display: block;
-    padding: 5px 8px;
-    margin: 2px 0;
-    border-radius: 4px;
-    font-size: 0.83rem;
-    color: var(--ink);
-    text-decoration: none;
-    border-left: 3px solid transparent;
-  }
-  .nav-rail a:hover { background: #EAEEF3; }
-  .nav-rail a:is(:target-current, .target-current) {
-    background: var(--accentSoft);
-    color: var(--accent);
-    border-left-color: var(--accent);
-    font-weight: 600;
-  }
-  .nav-num { color: var(--inkDim); font-size: 0.76rem; margin-right: 4px; }
-  .report-main { min-width: 0; }
   .report-sec {
-    margin-bottom: 2.25rem;
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--lineSubtle);
+    margin-top: 2.75rem;
     outline: none;
-  }
-  .report-sec:first-child {
-    padding-top: 0;
-    border-top: none;
-  }
-  .sec-group {
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: var(--inkDim);
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-    margin-bottom: 0.15rem;
   }
   h2 {
     font-family: var(--font-ui);
     font-weight: 400;
+    font-size: 1.42rem;
     color: var(--accent);
-    font-size: 1.38rem;
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 6px;
-    margin: 0 0 0.95rem 0;
+    margin: 0 0 0.2rem 0;
+    line-height: 1.25;
   }
-  .sec-num { color: var(--inkDim); font-size: 1.05rem; margin-right: 4px; }
+  .sec-sub {
+    color: #808080;
+    font-size: 0.84rem;
+    margin: 0 0 1rem 0;
+  }
   h3, h4 {
     font-family: var(--font-ui);
     font-weight: 600;
-    color: var(--ink);
-    font-size: 0.95rem;
-    margin: 1.15rem 0 0.45rem 0;
+    font-size: 0.86rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--headLbl);
+    margin: 1.4rem 0 0.5rem 0;
   }
-  .verdict-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
-    gap: 0.75rem;
-  }
-  .verdict-card {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-left-width: 4px;
-    border-radius: 5px;
-    padding: 0.75rem 0.9rem;
-    break-inside: avoid;
-  }
-  .verdict-card.ok { background: var(--okBg); border-left-color: var(--ok); }
-  .verdict-card.warn { background: var(--warnBg); border-left-color: var(--warn); }
-  .verdict-card.fail { background: var(--badBg); border-left-color: var(--bad); }
-  .verdict-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.3rem;
-    font-size: 0.76rem;
-  }
-  .verdict-mod { color: var(--inkDim); font-weight: 600; letter-spacing: 0.04em; }
-  .verdict-txt { margin: 0; font-size: 0.87rem; color: var(--ink); }
-  .status-tag { font-weight: 600; }
-  .verdict-card.ok .status-tag { color: var(--ok); }
-  .verdict-card.warn .status-tag { color: var(--warn); }
-  .verdict-card.fail .status-tag { color: var(--badInk); }
-  .table-wrap { max-width: 100%; overflow-x: auto; margin-top: 0.5rem; }
+  p { margin: 0.45rem 0; color: var(--ink); }
+  .table-wrap { max-width: 100%; overflow-x: auto; margin-top: 0.4rem; }
   table.dt {
     border-collapse: collapse;
     width: 100%;
-    margin-top: 0;
-    background: var(--panel);
-    border-top: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
-  }
-  table.dt th, table.dt td {
-    padding: 8px 10px;
-    text-align: left;
-    font-size: 0.86rem;
-    border-left: none;
-    border-right: none;
+    margin: 0;
+    border: none;
+    background: transparent;
   }
   table.dt th {
-    font-weight: 600;
-    font-size: 0.78rem;
-    text-transform: uppercase;
+    color: var(--headLbl);
+    font-weight: 400;
+    font-size: 0.75rem;
     letter-spacing: 0.04em;
-    background: var(--panel2);
-    color: var(--inkDim);
-    border-bottom: 1px solid var(--line);
+    text-transform: uppercase;
+    text-align: left;
+    background: transparent;
+    border: none;
+    padding: 6px 12px;
   }
   table.dt td {
-    font-family: var(--font-ui);
-    border-bottom: 1px solid var(--lineSubtle);
+    font-size: 0.84rem;
     color: var(--ink);
+    background: var(--rowA);
+    border: none;
+    border-bottom: 2px solid var(--bg);
+    padding: 7px 12px;
+    vertical-align: top;
   }
-  table.dt tr:nth-child(even) td { background: #FAFBFD; }
-  table.dt tr:hover td { background: #F2F5F9; }
-  table.dt tr.row-warn td { background: var(--warnBg) !important; color: var(--ink); }
-  table.dt tr.row-warn td:first-child { border-left: 3px solid var(--warn); }
-  table.dt tr.row-fail td { background: var(--badBg) !important; color: var(--ink); }
-  table.dt tr.row-fail td:first-child { border-left: 3px solid var(--bad); }
-  .badge-ok { background: var(--okBg); color: var(--ok); border: 1px solid #B7DFB9; padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 600; display: inline-block; }
-  .badge-warn { background: var(--warnBg); color: var(--warn); border: 1px solid #F0D493; padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 600; display: inline-block; }
-  .badge-fail { background: var(--badBg); color: var(--badInk); border: 1px solid #EEB8B8; padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 600; display: inline-block; }
-  .badge-neutral { background: var(--panel2); color: var(--inkDim); border: 1px solid var(--line); padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; display: inline-block; }
+  table.dt tr:nth-child(odd) td { background: var(--rowB); }
+  table.dt tr:nth-child(even) td { background: var(--rowA); }
+  table.dt tr.row-warn td { background: var(--warnBg) !important; color: #F4E6CC; }
+  table.dt tr.row-fail td { background: var(--badBg) !important; color: #F7D9DF; }
+  table.dt tr.row-ok td.col-st { color: var(--ok); }
+  table.dt tr.row-warn td.col-st { color: var(--warn); font-weight: 600; }
+  table.dt tr.row-fail td.col-st { color: var(--bad); font-weight: 600; }
+  td.col-mod { color: var(--headLbl); font-size: 0.76rem; letter-spacing: 0.03em; white-space: nowrap; }
+  td.col-st { white-space: nowrap; width: 96px; }
+  .badge-ok { color: var(--ok); font-weight: 600; }
+  .badge-warn { color: var(--warn); font-weight: 600; }
+  .badge-fail { color: var(--bad); font-weight: 600; }
+  .badge-neutral { color: var(--inkDim); }
   .remediation-note {
     background: var(--warnBg);
-    color: var(--ink);
-    border: 1px solid #F0D493;
-    border-left: 4px solid var(--warn);
-    border-radius: 4px;
-    padding: 0.65rem 0.9rem;
-    margin: 0.8rem 0 0 0;
-    font-size: 0.87rem;
+    color: #F4E6CC;
+    padding: 8px 12px;
+    margin: 0.85rem 0 0 0;
+    font-size: 0.85rem;
   }
-  .remediation-note code, code {
+  code {
     font-family: var(--font-mono);
-    font-size: 0.83rem;
-    background: var(--panel2);
+    font-size: 0.82rem;
+    color: var(--accent);
+    background: #1C1C1C;
     padding: 1px 5px;
-    border-radius: 3px;
-    border: 1px solid var(--line);
   }
   .muted { color: var(--inkDim); font-size: 0.8rem; }
   .chart-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 0.9rem;
-    margin: 0.85rem 0 1.1rem 0;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1.1rem;
+    margin: 0.9rem 0 1.2rem 0;
   }
   .chart-card {
-    background: var(--panel2);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 0.85rem 1rem;
+    background: var(--rowA);
+    padding: 12px 14px;
+    border-bottom: 2px solid var(--bg);
     break-inside: avoid;
   }
-  .chart-card h4 { margin: 0 0 0.65rem 0; color: var(--ink); font-size: 0.88rem; }
-  .bar-row { display: flex; align-items: center; gap: 0.6rem; margin: 7px 0; font-size: 0.83rem; }
-  .bar-label { width: 46px; flex-shrink: 0; color: var(--inkDim); font-weight: 600; }
-  .meter-track {
-    flex: 1;
-    height: 9px;
-    background: #E2E7EE;
-    border-radius: 999px;
-    overflow: hidden;
-    display: inline-block;
-  }
-  .meter-fill { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
-  .meter-track.bar-before .meter-fill { background: #8A94A6; }
+  .chart-card h4 { margin: 0 0 0.6rem 0; color: var(--ink); text-transform: none; letter-spacing: 0; font-size: 0.86rem; }
+  .bar-row { display: flex; align-items: center; gap: 0.6rem; margin: 6px 0; font-size: 0.82rem; }
+  .bar-label { width: 44px; flex-shrink: 0; color: var(--inkDim); }
+  .meter-track { flex: 1; height: 7px; background: #2F323C; overflow: hidden; display: inline-block; }
+  .meter-fill { display: block; height: 100%; background: var(--accent); }
+  .meter-track.bar-before .meter-fill { background: #6A6F7C; }
   .meter-track.bar-after .meter-fill { background: var(--accent); }
-  .bar-val { font-weight: 600; font-size: 0.82rem; color: var(--ink); min-width: 54px; text-align: right; white-space: nowrap; }
+  .bar-val { font-size: 0.8rem; color: var(--ink); min-width: 52px; text-align: right; white-space: nowrap; }
   details.long-table {
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--panel);
-    padding: 0.6rem 0.85rem;
-    margin-top: 0.55rem;
+    border: none;
+    padding: 0;
+    margin-top: 0.5rem;
   }
   details.long-table > summary {
     cursor: pointer;
     font-size: 0.88rem;
-    font-weight: 600;
     color: var(--accent);
-    padding: 0.2rem 0;
+    padding: 4px 0;
+    user-select: none;
   }
-  details.long-table[open] > summary {
-    margin-bottom: 0.55rem;
-    border-bottom: 1px solid var(--lineSubtle);
-    padding-bottom: 0.45rem;
-  }
+  details.long-table > summary:hover { text-decoration: underline; }
   input.filtro {
     width: 100%;
     padding: 7px 10px;
-    margin: 0.4rem 0;
-    background: var(--panel);
+    margin: 0.45rem 0 0.55rem 0;
+    background: #1C1C1C;
     color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 4px;
+    border: 1px solid #333333;
     font-family: var(--font-ui);
-    font-size: 0.85rem;
+    font-size: 0.84rem;
   }
+  input.filtro::placeholder { color: #7A7A7A; }
   footer {
-    margin-top: 2.5rem;
+    margin-top: 3.2rem;
     padding-top: 1rem;
-    border-top: 1px solid var(--line);
-    font-size: 0.81rem;
+    border-top: 1px solid #2A2A2A;
+    font-size: 0.8rem;
     color: var(--inkDim);
   }
-  @media (max-width: 900px) {
-    .report-shell { grid-template-columns: 1fr; }
-    .nav-rail { position: static; max-height: none; }
-  }
-  @media screen and (prefers-reduced-motion: no-preference) {
-    html { scroll-behavior: smooth; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    html { scroll-behavior: auto; }
-  }
   @media print {
-    body { padding: 0.4rem; background: #FFFFFF !important; }
-    .report-shell { display: block; }
-    .nav-rail, input.filtro, search { display: none !important; }
+    :root {
+      color-scheme: light;
+      --bg: #FFFFFF;
+      --rowA: #F5F6F8;
+      --rowB: #FFFFFF;
+      --ink: #111111;
+      --inkDim: #555555;
+      --headLbl: #444444;
+      --accent: #006E75;
+      --ok: #107C10;
+      --warn: #8A5300;
+      --warnBg: #FFF6DF;
+      --bad: #A4262C;
+      --badBg: #FDECEC;
+    }
+    body { background: #FFFFFF !important; color: #111111 !important; }
+    .page-wrap { max-width: none; padding: 0.4rem; }
+    input.filtro, search { display: none !important; }
     .table-wrap { overflow: visible !important; }
-    table.dt th, table.dt td { font-size: 0.76rem; word-break: break-word; }
-    details.long-table { border: none; padding: 0; }
+    table.dt th, table.dt td { font-size: 0.76rem; word-break: break-word; border-bottom: 1px solid #E5E7EB; }
+    table.dt tr.row-warn td { color: #111111; }
+    table.dt tr.row-fail td { color: #111111; }
     #tabla-hosts { max-height: none !important; overflow: visible !important; }
   }
 </style>
@@ -1337,27 +1214,20 @@ $(ConvertTo-ReportTable $data.Programs)
 <body>
 <div class="page-wrap">
   <header class="report-header">
-    <h1>$safeBrandTitle <span class="badge-stage">$safeEtiqueta</span></h1>
-    <p class="subtitle">$safeBrandSub</p>
-    <table class="sys-meta" aria-label="Datos del equipo">
+    <h1>$safeBrandTitle</h1>
+    <table class="sys-meta" aria-label="Información del equipo">
       <tr><td class="meta-k">EQUIPO</td><td class="meta-v">$safeMachine</td></tr>$safeSoTr
-      <tr><td class="meta-k">ETAPA / FLUJO</td><td class="meta-v">$safeEtiqueta</td></tr>
-      <tr><td class="meta-k">FECHA DEL INFORME</td><td class="meta-v">$safeReportTime</td></tr>
+      <tr><td class="meta-k">ETAPA DEL INFORME</td><td class="meta-v">$safeEtiqueta</td></tr>
+      <tr><td class="meta-k">HORA DEL INFORME</td><td class="meta-v">$safeReportTime</td></tr>
       <tr><td class="meta-k">VERSIÓN</td><td class="meta-v">SysVanguard v$safeVersion</td></tr>$safeContactoTr
     </table>
   </header>
 
-  <div class="report-shell">
-    <nav class="nav-rail" aria-label="Índice del informe">
-      <div class="nav-rail-title">Índice de secciones</div>
-$navHtml
-    </nav>
-
-    <main class="report-main">
+  <main>
 $secciones
-      <footer>$safeNotaPie<br>Generado por SysVanguard v$safeVersion &middot; Historial local: $safeHistPath</footer>
-    </main>
-  </div>
+  </main>
+
+  <footer>$safeNotaPie<br>Generado por SysVanguard v$safeVersion &middot; Historial local: $safeHistPath</footer>
 </div>
 
 <script>
@@ -1400,33 +1270,6 @@ function filtrarTabla(input, containerId) {
                 else restoreDetailsAfterPrint();
             });
         }
-    }
-
-    var navLinks = document.querySelectorAll('.nav-rail a');
-    var sections = document.querySelectorAll('main .report-sec');
-    if (window.CSS && CSS.supports && CSS.supports('scroll-target-group: auto')) {
-        var syncAria = function() {
-            var cur = document.querySelector('.nav-rail a:target-current');
-            for (var i = 0; i < navLinks.length; i++) {
-                navLinks[i].setAttribute('aria-current', navLinks[i] === cur ? 'true' : 'false');
-            }
-        };
-        syncAria();
-        document.addEventListener('scrollend', syncAria);
-    } else if ('IntersectionObserver' in window && sections.length > 0) {
-        var obs = new IntersectionObserver(function(entries) {
-            for (var i = 0; i < entries.length; i++) {
-                if (entries[i].isIntersecting) {
-                    var id = entries[i].target.getAttribute('id');
-                    for (var j = 0; j < navLinks.length; j++) {
-                        var act = (navLinks[j].getAttribute('href') === '#' + id);
-                        navLinks[j].classList.toggle('target-current', act);
-                        navLinks[j].setAttribute('aria-current', act ? 'true' : 'false');
-                    }
-                }
-            }
-        }, { rootMargin: '-25% 0px -65% 0px', threshold: 0 });
-        for (var s = 0; s < sections.length; s++) { obs.observe(sections[s]); }
     }
 })();
 </script>

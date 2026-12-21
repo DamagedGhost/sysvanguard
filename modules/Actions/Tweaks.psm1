@@ -270,7 +270,26 @@ function Test-SingleTweakActive {
         }
     }
 
-    # 3. Para limpiezas puntuales u otros scripts, consultar estado registrado en tweaks_state.json
+    # 3. Verificacion en vivo via CheckScript opcional (para tweaks basados en servicios/tareas sin claves 'registry')
+    if ($TweakObj.PSObject.Properties['CheckScript'] -and $TweakObj.CheckScript -and @($TweakObj.CheckScript).Count -gt 0) {
+        try {
+            $checkCode = ($TweakObj.CheckScript -join "`n")
+            $checkSb = [scriptblock]::Create($checkCode)
+            $checkRes = & $checkSb
+            if ($checkRes -is [bool]) {
+                return [PSCustomObject]@{
+                    Id          = $TweakId
+                    Activo      = $checkRes
+                    Completo    = $checkRes
+                    Parcial     = $false
+                    EstadoTexto = if ($checkRes) { "ACTIVO (Verificado)" } else { "INACTIVO" }
+                    TieneBackup = ($null -ne $savedEntry)
+                }
+            }
+        } catch {}
+    }
+
+    # 4. Para limpiezas puntuales u otros scripts, consultar estado registrado en tweaks_state.json
     $activoGuardado = ($null -ne $savedEntry -and $savedEntry.Activo -eq $true)
     $esLimpieza = ($TweakId -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup'))
     $texto = if ($activoGuardado) {

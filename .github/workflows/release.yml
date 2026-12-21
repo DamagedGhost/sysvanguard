@@ -76,6 +76,7 @@ jobs:
           $candidatePaths = @(
               'sysvanguard.ps1',
               'sondeo.ps1',
+              'assets',
               'config',
               'modules',
               'README.md',

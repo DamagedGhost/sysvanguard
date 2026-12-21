@@ -286,6 +286,9 @@
                                                                    "if (Get-Service -Name MapsBroker -ErrorAction SilentlyContinue) { Set-Service -Name MapsBroker -StartupType Automatic -ErrorAction SilentlyContinue }",
                                                                    "Get-ScheduledTask -TaskPath \"\\Microsoft\\Windows\\Maps\\\" -TaskName \"MapsToastTask\" -ErrorAction SilentlyContinue | Enable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null"
                                                                ],
+                                                "CheckScript":  [
+                                                                    "$s = Get-Service -Name MapsBroker -ErrorAction SilentlyContinue; return ($null -ne $s -and $s.StartType -eq \u0027Disabled\u0027)"
+                                                                ],
                                                 "requiere_reinicio":  false
                                             },
                     "SVTweaksDisableGameDVR":  {
@@ -339,6 +342,9 @@
                                                           "UndoScript":  [
                                                                              "foreach ($t in @(@{P=\"\\Microsoft\\Windows\\Application Experience\\\";N=\"Microsoft Compatibility Appraiser\"},@{P=\"\\Microsoft\\Windows\\Application Experience\\\";N=\"Microsoft Compatibility Appraiser Exp\"},@{P=\"\\Microsoft\\Windows\\Sustainability\\\";N=\"SustainabilityTelemetry\"},@{P=\"\\Microsoft\\Windows\\PerformanceTrace\\\";N=\"ShowFeedbackToast\"})) { Get-ScheduledTask -TaskPath $t.P -TaskName $t.N -ErrorAction SilentlyContinue | Enable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null }"
                                                                          ],
+                                                          "CheckScript":  [
+                                                                              "$t = Get-ScheduledTask -TaskPath \u0027\\Microsoft\\Windows\\Application Experience\\\u0027 -TaskName \u0027Microsoft Compatibility Appraiser\u0027 -ErrorAction SilentlyContinue; return ($null -ne $t -and $t.State -eq \u0027Disabled\u0027)"
+                                                                          ],
                                                           "requiere_reinicio":  false
                                                       }
                 },

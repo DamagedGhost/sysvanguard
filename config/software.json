@@ -344,7 +344,7 @@
       "id": "Git.Git",
       "nombre": "Git",
       "categoria": "Programacion, Runtimes y Cloud",
-      "patron_deteccion": "Git*",
+      "patron_deteccion": "Git|Git version*",
       "descripcion": "Sistema de control de versiones distribuido junto con Git Bash para Windows."
     },
     {
@@ -358,7 +358,7 @@
       "id": "Microsoft.VisualStudioCode",
       "nombre": "Visual Studio Code",
       "categoria": "Programacion, Runtimes y Cloud",
-      "patron_deteccion": "Microsoft Visual Studio Code*",
+      "patron_deteccion": "Microsoft Visual Studio Code|Microsoft Visual Studio Code (User)",
       "descripcion": "Editor de codigo ligero y extensible con soporte integrado para Git, depuracion y terminales."
     },
     {
@@ -498,7 +498,7 @@
       "id": "Spotify.Spotify",
       "nombre": "Spotify",
       "categoria": "Gaming, Comunicacion y Ligeras",
-      "patron_deteccion": "Spotify*",
+      "patron_deteccion": "Spotify",
       "descripcion": "Cliente oficial de streaming de musica y podcasts."
     },
     {
@@ -533,7 +533,7 @@
       "id": "GIMP.GIMP.3",
       "nombre": "GIMP 3",
       "categoria": "Multimedia, Seguridad y Red",
-      "patron_deteccion": "GIMP*",
+      "patron_deteccion": "GIMP 3*",
       "descripcion": "Editor avanzado y gratuito de imagenes y retoque fotografico."
     },
     {
