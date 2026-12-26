@@ -1,4 +1,4 @@
-<#
+﻿<#
     Software.psm1
     Gestor de software esencial mediante Microsoft WinGet (Instalar, Actualizar, Desinstalar y Kits).
     - Valida estrictamente cada ID contra la lista blanca de 'config/software.json'.
@@ -115,12 +115,117 @@ function Test-CuratedPackageInstalled {
     return $false
 }
 
-function Get-SoftwareCatalogWithStatus {
+function Get-WingetPinnedIds {
     param([string]$CatalogPath = "")
+    $wingetExe = Get-WingetExecutable
+    if (-not $wingetExe) { return @() }
+    $cat = Get-SoftwareCatalog -Path $CatalogPath
+    if (-not $cat -or -not $cat.Paquetes) { return @() }
+
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $wingetExe
+        $psi.Arguments = "pin list --disable-interactivity --accept-source-agreements"
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError  = $true
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow  = $true
+        $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+        $p = [System.Diagnostics.Process]::Start($psi)
+        if (-not $p.WaitForExit(5000)) {
+            try { $p.Kill() } catch {}
+            return @()
+        }
+        $out = $p.StandardOutput.ReadToEnd()
+        if (-not $out) { return @() }
+
+        $pinned = [System.Collections.Generic.List[string]]::new()
+        foreach ($pkg in $cat.Paquetes) {
+            $escaped = [regex]::Escape([string]$pkg.id)
+            if ($out -match "(?m)(^|\s)$escaped(\s|$)") {
+                $pinned.Add([string]$pkg.id)
+            }
+        }
+        return @($pinned)
+    } catch {
+        return @()
+    }
+}
+
+function Add-WingetPackagePin {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$PackageId,
+        [string]$CatalogPath = ""
+    )
+    $val = Test-ValidCuratedPackage -PackageId $PackageId -CatalogPath $CatalogPath
+    if (-not $val.Valid) {
+        return [ordered]@{ Id = $PackageId; Nombre = $PackageId; Exito = $false; Mensaje = $val.Reason }
+    }
+    $pkg = $val.Package
+    $wingetExe = Get-WingetExecutable
+    if (-not $wingetExe) {
+        return [ordered]@{ Id = $PackageId; Nombre = $pkg.nombre; Exito = $false; Mensaje = "WinGet no encontrado" }
+    }
+
+    try {
+        $argStr = "pin add --id $PackageId --exact --disable-interactivity --accept-source-agreements"
+        $p = Start-Process -FilePath $wingetExe -ArgumentList $argStr -WindowStyle Hidden -PassThru -ErrorAction Stop
+        if (-not $p.WaitForExit(20000)) {
+            try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+            return [ordered]@{ Id = $PackageId; Nombre = $pkg.nombre; Exito = $false; Mensaje = "Timeout al fijar versión" }
+        }
+        if ($p.ExitCode -eq 0 -or ($PackageId -in (Get-WingetPinnedIds -CatalogPath $CatalogPath))) {
+            return [ordered]@{ Id = $PackageId; Nombre = $pkg.nombre; Exito = $true; Mensaje = "Versión fijada (no se actualizará por lote)" }
+        }
+        return [ordered]@{ Id = $PackageId; Nombre = $pkg.nombre; Exito = $false; Mensaje = "No se pudo fijar (verifica que el programa esté instalado y reconocido por WinGet)" }
+    } catch {
+        return [ordered]@{ Id = $PackageId; Nombre = $pkg.nombre; Exito = $false; Mensaje = $_.Exception.Message }
+    }
+}
+
+function Remove-WingetPackagePin {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$PackageId,
+        [string]$CatalogPath = ""
+    )
+    $val = Test-ValidCuratedPackage -PackageId $PackageId -CatalogPath $CatalogPath
+    if (-not $val.Valid) {
+        return [ordered]@{ Id = $PackageId; Nombre = $PackageId; Exito = $false; Mensaje = $val.Reason }
+    }
+    $pkg = $val.Package
+    $wingetExe = Get-WingetExecutable
+    if (-not $wingetExe) {
+        return [ordered]@{ Id = $PackageId; Nombre = $pkg.nombre; Exito = $false; Mensaje = "WinGet no encontrado" }
+    }
+
+    try {
+        $argStr = "pin remove --id $PackageId --exact --disable-interactivity --accept-source-agreements"
+        $p = Start-Process -FilePath $wingetExe -ArgumentList $argStr -WindowStyle Hidden -PassThru -ErrorAction Stop
+        if (-not $p.WaitForExit(20000)) {
+            try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+            return [ordered]@{ Id = $PackageId; Nombre = $pkg.nombre; Exito = $false; Mensaje = "Timeout al desfijar versión" }
+        }
+        if ($p.ExitCode -eq 0 -or ($PackageId -notin (Get-WingetPinnedIds -CatalogPath $CatalogPath))) {
+            return [ordered]@{ Id = $PackageId; Nombre = $pkg.nombre; Exito = $true; Mensaje = "Pin eliminado (volverá a recibir actualizaciones)" }
+        }
+        return [ordered]@{ Id = $PackageId; Nombre = $pkg.nombre; Exito = $false; Mensaje = "No se pudo quitar el pin en WinGet" }
+    } catch {
+        return [ordered]@{ Id = $PackageId; Nombre = $pkg.nombre; Exito = $false; Mensaje = $_.Exception.Message }
+    }
+}
+
+function Get-SoftwareCatalogWithStatus {
+    param(
+        [string]$CatalogPath = "",
+        [switch]$IncludePins
+    )
     $cat = Get-SoftwareCatalog -Path $CatalogPath
     if (-not $cat -or -not $cat.Paquetes) { return @() }
 
     $installedNames = Get-InstalledDisplayNamesFast
+    $pinnedIds      = if ($IncludePins) { @(Get-WingetPinnedIds -CatalogPath $CatalogPath) } else { @() }
     $idx = 1
     $result = foreach ($pkg in $cat.Paquetes) {
         $pattern = $pkg.patron_deteccion
@@ -137,6 +242,7 @@ function Get-SoftwareCatalogWithStatus {
                 if ($isInstalled) { break }
             }
         }
+        $isPinned = ($pinnedIds -contains [string]$pkg.id)
         [PSCustomObject]@{
             Indice      = $idx
             Id          = $pkg.id
@@ -145,7 +251,8 @@ function Get-SoftwareCatalogWithStatus {
             Patron      = $pattern
             Descripcion = $pkg.descripcion
             Instalado   = $isInstalled
-            EstadoTexto = if ($isInstalled) { "INSTALADO" } else { "NO INSTALADO" }
+            Fijado      = $isPinned
+            EstadoTexto = if ($isInstalled -and $isPinned) { "INSTALADO (FIJADO)" } elseif ($isInstalled) { "INSTALADO" } else { "NO INSTALADO" }
         }
         $idx++
     }
@@ -485,6 +592,13 @@ function Update-CuratedSoftware {
         [int]$TimeoutSeconds = 600,
         [string]$CatalogPath = ""
     )
+    $pinnedNow = @(Get-WingetPinnedIds -CatalogPath $CatalogPath)
+    if ($pinnedNow -contains $PackageId) {
+        $val = Test-ValidCuratedPackage -PackageId $PackageId -CatalogPath $CatalogPath
+        $nm = if ($val.Package) { $val.Package.nombre } else { $PackageId }
+        Write-Host "  [=] Omitido $nm [$PackageId]: versión fijada con WinGet Pin." -ForegroundColor Yellow
+        return [ordered]@{ Id = $PackageId; Nombre = $nm; Exito = $true; Mensaje = "Omitido (versión fijada con Pin)" }
+    }
     return (Invoke-WingetPackageAction -PackageId $PackageId -Action 'upgrade' -TimeoutSeconds $TimeoutSeconds -CatalogPath $CatalogPath)
 }
 
@@ -588,4 +702,4 @@ function Show-SoftwareMenu {
     } while ($true)
 }
 
-Export-ModuleMember -Function Get-WingetExecutable, Test-WingetAvailable, Get-SoftwareCatalog, Get-SoftwareKits, Test-CuratedPackageInstalled, Get-SoftwareCatalogWithStatus, Resolve-WingetExitCode, Install-CuratedSoftware, Update-CuratedSoftware, Uninstall-CuratedSoftware, Show-SoftwareMenu
+Export-ModuleMember -Function Get-WingetExecutable, Test-WingetAvailable, Get-SoftwareCatalog, Get-SoftwareKits, Get-WingetPinnedIds, Add-WingetPackagePin, Remove-WingetPackagePin, Test-CuratedPackageInstalled, Get-SoftwareCatalogWithStatus, Resolve-WingetExitCode, Install-CuratedSoftware, Update-CuratedSoftware, Uninstall-CuratedSoftware, Show-SoftwareMenu

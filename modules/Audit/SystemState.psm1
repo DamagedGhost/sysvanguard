@@ -1,4 +1,4 @@
-<#
+﻿<#
     SystemState.psm1
     Estado general (uptime, tiempo real de arranque de Windows, activacion, BitLocker,
     reinicio pendiente, pantallazos azules BSOD/Minidumps recientes y salud rapida CBS),
@@ -161,8 +161,28 @@ function Get-SystemState {
     Write-Host "`n=== Estado general, Arranque, Integridad y BitLocker ===" -ForegroundColor Cyan
     $os = Get-CimInstance Win32_OperatingSystem
     $uptime = (Get-Date) - $os.LastBootUpTime
-    $lastUpdate = Get-HotFix -ErrorAction SilentlyContinue | Sort-Object InstalledOn -Descending | Select-Object -First 1
-    $ultimoUpdate = if ($lastUpdate -and $lastUpdate.InstalledOn) { $lastUpdate.InstalledOn } else { "No hay hotfixes registrados" }
+    if (-not (Get-Command Get-WindowsUpdateHistorySummary -ErrorAction SilentlyContinue)) {
+        $updMod = Join-Path (Split-Path -Parent $PSScriptRoot) "Actions\Updates.psm1"
+        if (Test-Path -LiteralPath $updMod) {
+            Import-Module $updMod -Force -WarningAction SilentlyContinue
+        }
+    }
+
+    $wuaHist = if (Get-Command Get-WindowsUpdateHistorySummary -ErrorAction SilentlyContinue) { Get-WindowsUpdateHistorySummary } else { $null }
+    $wuPause = if (Get-Command Get-WindowsUpdatePauseState -ErrorAction SilentlyContinue) { Get-WindowsUpdatePauseState } else { $null }
+    $defSig  = if (Get-Command Get-DefenderSignatureHealth -ErrorAction SilentlyContinue) { Get-DefenderSignatureHealth } else { $null }
+
+    $ultimoUpdate = if ($wuaHist -and $wuaHist.LastQualityDate) {
+        "$($wuaHist.SummaryText) - $($wuaHist.LastQualityTitle)"
+    } else {
+        $lastUpdate = Get-HotFix -ErrorAction SilentlyContinue | Sort-Object InstalledOn -Descending | Select-Object -First 1
+        if ($lastUpdate -and $lastUpdate.InstalledOn) { $lastUpdate.InstalledOn } else { "No hay hotfixes registrados" }
+    }
+    $diasParche    = if ($wuaHist) { $wuaHist.DaysSincePatch } else { $null }
+    $estadoUpdates = if ($wuPause) { $wuPause.SummaryText } else { "Activas" }
+    $pausaActiva   = if ($wuPause) { [bool]$wuPause.IsPaused } else { $false }
+    $firmasDefTxt  = if ($defSig)  { $defSig.SummaryText } else { "N/D" }
+    $defAgeDays    = if ($defSig -and $defSig.DefenderActive) { $defSig.AgeDays } else { $null }
 
     $activation = "Desconocido"
     try {
@@ -177,20 +197,25 @@ function Get-SystemState {
     $cbsHealth  = Get-CbsImageQuickHealth
 
     $state = [PSCustomObject]@{
-        SO                = $os.Caption
-        Build             = $os.Version
-        UltimoArranque    = $os.LastBootUpTime
-        TiempoArranqueSeg = $bootInfo.Seconds
-        TiempoArranque    = $bootInfo.Detalle
-        UptimeDias        = [math]::Round($uptime.TotalDays, 1)
-        ReinicioPendiente = $rebootInfo.Detalle
-        RebootPendingBool = $rebootInfo.Pendiente
-        PantallazosBSOD   = $bsodInfo.Detalle
-        BsodCount30d      = $bsodInfo.Count
-        IntegridadImagen  = $cbsHealth
-        BitLockerSistema  = $bitlocker
-        UltimoUpdate      = $ultimoUpdate
-        Activacion        = $activation
+        SO                    = $os.Caption
+        Build                 = $os.Version
+        UltimoArranque        = $os.LastBootUpTime
+        TiempoArranqueSeg     = $bootInfo.Seconds
+        TiempoArranque        = $bootInfo.Detalle
+        UptimeDias            = [math]::Round($uptime.TotalDays, 1)
+        ReinicioPendiente     = $rebootInfo.Detalle
+        RebootPendingBool     = $rebootInfo.Pendiente
+        PantallazosBSOD       = $bsodInfo.Detalle
+        BsodCount30d          = $bsodInfo.Count
+        IntegridadImagen      = $cbsHealth
+        BitLockerSistema      = $bitlocker
+        UltimoUpdate          = $ultimoUpdate
+        DiasDesdeUltimoParche = $diasParche
+        EstadoUpdates         = $estadoUpdates
+        UpdatesPausadasBool   = $pausaActiva
+        FirmasDefender        = $firmasDefTxt
+        DefenderSigAgeDays    = $defAgeDays
+        Activacion            = $activation
     }
 
     $state | Select-Object SO, Build, TiempoArranque, UptimeDias, ReinicioPendiente, PantallazosBSOD, IntegridadImagen, BitLockerSistema, Activacion | Format-List | Out-Host

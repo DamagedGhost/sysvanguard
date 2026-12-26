@@ -1,4 +1,4 @@
-<#
+﻿<#
     SmokeTest.ps1
     Suite de validacion determinista y no destructiva para SysVanguard.
     Puede ejecutarse sin permisos de Administrador antes de cualquier commit:
@@ -63,8 +63,16 @@ $scriptBlocksChecked = 0
 foreach ($sec in $sectionNames) {
     foreach ($p in $essential.$sec.PSObject.Properties) {
         $expectedTweakCount++
-        if ($null -eq $p.Value.PSObject.Properties['requiere_reinicio']) {
-            throw "Falta propiedad 'requiere_reinicio' en tweak $($p.Name)"
+        foreach ($reqProp in @('descripcion', 'advertencia_riesgo', 'como_se_revierte', 'reversible', 'requiere_reinicio')) {
+            if ($null -eq $p.Value.PSObject.Properties[$reqProp]) {
+                throw "Falta propiedad '$reqProp' en tweak $($p.Name)"
+            }
+        }
+        if ($p.Name -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup') -and $p.Value.reversible -ne $false) {
+            throw "La accion puntual $($p.Name) debe declarar reversible = false."
+        }
+        if ($p.Name -eq 'WPFTweaksDiskCleanup' -and (($p.Value.InvokeScript -join "`n") -match '/ResetBase')) {
+            throw "WPFTweaksDiskCleanup no debe contener /ResetBase."
         }
         foreach ($field in @('InvokeScript', 'UndoScript', 'CheckScript')) {
             if ($p.Value.PSObject.Properties[$field] -and $p.Value.$field) {
@@ -96,6 +104,38 @@ if (-not $lol.Sospechoso) { throw "Fallo en deteccion de argumentos fileless en 
 
 $blockedPkg = Install-CuratedSoftware -PackageId "Paquete.NoAutorizado;calc.exe"
 if ($blockedPkg.Exito -ne $false) { throw "Fallo en validacion de lista blanca de WinGet." }
+
+$blockedPin = Add-WingetPackagePin -PackageId "Paquete.NoAutorizado;calc.exe"
+if ($blockedPin.Exito -ne $false) { throw "Fallo en validacion de lista blanca de Add-WingetPackagePin." }
+
+$vssOff = Get-SystemRestoreHealth -MockInput @{ Enabled = $false }
+$vssLow = Get-SystemRestoreHealth -MockInput @{ Enabled = $true; MaxSpaceGB = 2.0; MaxPercent = 2.5 }
+$vssOk  = Get-SystemRestoreHealth -MockInput @{ Enabled = $true; MaxSpaceGB = 25.0; MaxPercent = 10.0 }
+if (-not ($vssOff.NeedsAttention -and $vssLow.NeedsAttention -and -not $vssOk.NeedsAttention)) {
+    throw "Fallo la evaluacion de cuota Shadow Storage en Get-SystemRestoreHealth."
+}
+
+$sugTest = @(Get-ActionableSuggestions -Context @{
+    HasBaseline         = $false
+    RunsCount           = 0
+    RebootPending       = $true
+    RebootDetail        = 'Windows Update'
+    VssNeedsAttention   = $true
+    VssDetail           = 'Limite bajo'
+    DefenderActive      = $true
+    DefenderAgeDays     = 10
+    DefenderSummary     = '10 dias'
+    UpdatesPaused       = $true
+    UpdatesPauseSummary = 'Pausadas hasta 15/01/2027'
+    DaysSincePatch      = 55
+    PatchSummary        = 'Hace 55 dias'
+    SysDiskFreePct      = 45.0
+    SysDiskFreeGB       = 120.0
+    BitLockerActive     = $false
+})
+if ($sugTest.Count -lt 5 -or $sugTest[0].Id -ne 'DefenderSignaturesStale' -or $sugTest[0].Severidad -ne 'fail') {
+    throw "Get-ActionableSuggestions no priorizo DefenderSignaturesStale (fail) al inicio."
+}
 
 $twSt = Get-AllTweaksStatus
 if ($twSt.Tweaks.Count -ne $expectedTweakCount) {
@@ -142,7 +182,10 @@ try {
             TiempoArranqueSeg = 45.0; TiempoArranque = '45.0 s (Test)'
             UptimeDias = 0.1; ReinicioPendiente = 'SI (Windows Update)'; RebootPendingBool = $true
             PantallazosBSOD = '0 en ultimos 30 dias'; BsodCount30d = 0
-            IntegridadImagen = 'Corrupcion reparable detectada (DISM)'; BitLockerSistema = 'ACTIVO (Unidad protegida)'; UltimoUpdate = (Get-Date); Activacion = 'Activado'
+            IntegridadImagen = 'Corrupcion reparable detectada (DISM)'; BitLockerSistema = 'ACTIVO (Unidad protegida)'
+            UltimoUpdate = 'Hace 52 días (Test)'; DiasDesdeUltimoParche = 52
+            EstadoUpdates = 'Pausadas hasta 15/01/2027'; UpdatesPausadasBool = $true
+            FirmasDefender = 'Al día'; DefenderSigAgeDays = 1; Activacion = 'Activado'
         }
         Hardware = [ordered]@{
             Disks = @([PSCustomObject]@{ FriendlyName = 'NVMe Test'; MediaType = 'SSD'; SizeGB = 500; HealthStatus = 'Healthy'; TempSMART = '35 C'; DesgasteSSD = '2%'; HorasUso = 100; ErroresLectura = 0; AlertaSMART = $false })
@@ -204,7 +247,8 @@ try {
         'Baja (1)', 'Severa (5)', 'Activa / Detectada (1)', 'class="row-warn"', 'class="row-fail"',
         'Items con alerta o sin firma (1)', '<th>Entrada</th>', 'Redirecciones a IPs externas: 1',
         '<tr><th>Indicador</th><th>Valor</th><th>Estado</th></tr>',
-        'DISM /Online /Cleanup-Image /RestoreHealth', 'sfc /scannow'
+        'DISM /Online /Cleanup-Image /RestoreHealth', 'sfc /scannow',
+        'PARCHES WINDOWS', 'PAUSA UPDATES', 'Dias desde el ultimo parche', 'Estado de Windows Update'
     )
     foreach ($reqToken in $reqTokens) {
         if ($repHtml -notmatch [regex]::Escape($reqToken)) {
@@ -255,13 +299,16 @@ $ps.Runspace = $rs
         'CmbTemaGui', 'TxtRutaReportes', 'BtnCambiarRutaReportes', 'BtnResetRutaReportes',
         'TxtBrandNombre', 'TxtBrandContacto', 'BtnGuardarConfig', 'BtnAbrirCarpetaDatos', 'BtnEliminarSinRastro',
         'BtnMasOpciones', 'MenuMasOpciones', 'MenuAbrirUltimoReporte', 'MenuExportarHistorial', 'MenuBuscarActualizaciones', 'MenuAbrirAyuda', 'MenuAcercaDe',
-        'BtnTabPanel', 'BtnTabSondeo', 'BtnTabTweaks', 'BtnTabSoftware', 'BtnTabComparativa',
-        'ViewPanel', 'TxtPanelEquipo', 'TxtPanelEntrada', 'TxtPanelCorridas', 'TxtPanelTweaks', 'TxtPanelReinicio', 'TxtPanelWinget',
+        'BtnTabPanel', 'BtnTabSondeo', 'BtnTabTweaks', 'BtnTabActualizaciones', 'BtnTabSoftware', 'BtnTabComparativa',
+        'ViewPanel', 'TxtPanelEquipo', 'TxtPanelEntrada', 'TxtPanelCorridas', 'TxtPanelTweaks', 'TxtPanelUpdates', 'TxtPanelDefender', 'TxtPanelReinicio', 'TxtPanelWinget', 'PanelSugerencias',
+        'ViewActualizaciones', 'BtnActualizarFirmasDefender', 'BtnRefrescarUpdates', 'TxtUpdEdicion', 'TxtUpdUltimoParche', 'TxtUpdEstadoPausa', 'TxtUpdFirmasDefender',
+        'CmbDiasPausaTotal', 'BtnAplicarPausaTotal', 'BtnReanudarUpdates', 'CardDeferFeature', 'TxtAvisoHomeDefer', 'CmbDiasDeferFeature', 'BtnAplicarDeferFeature', 'BtnQuitarDeferFeature',
+        'BtnToggleExcludeDrivers', 'BtnTogglePauseStore', 'BtnTogglePauseOffice', 'PanelPinnedApps', 'TxtEmptyPinnedApps',
         'BtnPresetRapido', 'BtnPresetEntrada', 'BtnPresetSalida', 'BtnPresetSoloBm', 'CmbEtiqueta',
         'BtnSubAjustesTodo', 'BtnSubAjustesSistema', 'BtnSubAjustesNavegadores',
         'TxtBuscarTweaks', 'BtnSelActivos', 'BtnSelNinguno', 'PanelTweaksCol1', 'PanelTweaksCol2',
         'TxtBuscarSoftware', 'PanelSoftwareCategorias', 'PanelSoftwareKits', 'PanelSoftwareCol1', 'PanelSoftwareCol2',
-        'BtnInstalarSoftware', 'BtnActualizarSoftware', 'BtnDesinstalarSoftware',
+        'BtnInstalarSoftware', 'BtnActualizarSoftware', 'BtnFijarSoftware', 'BtnDesinstalarSoftware',
         'GridComparativa', 'GridHistorial', 'TxtEmptyComparativa', 'TxtEmptyHistorial', 'PrgBusy', 'BtnCancelarTarea', 'TxtStatusMeta', 'OverlayGoodbye'
     )
     foreach ($ctrl in $requiredControls) {

@@ -537,6 +537,17 @@ function New-HtmlReport($data, $historyPath, $scriptVersion, [switch]$NoOpen, [s
         if ($st.PSObject.Properties['BitLockerSistema'] -and $st.BitLockerSistema -like 'ACTIVO*') {
             $resumen += @{ Clase = 'warn'; Texto = "BitLocker ACTIVO en unidad del sistema (resguardar clave de recuperacion)"; Modulo = 'BITLOCKER' }
         }
+        if ($st.PSObject.Properties['DiasDesdeUltimoParche'] -and $null -ne $st.DiasDesdeUltimoParche) {
+            $dParche = [int]$st.DiasDesdeUltimoParche
+            $resumen += Get-Semaforo ($dParche -le 40) "Parches de Windows al día (último hace $dParche días)" "Revisar actualizaciones: $dParche días desde el último parche de Windows" "Equipo desactualizado: $dParche días sin parches de seguridad de Windows" ($dParche -le 75) "PARCHES WINDOWS"
+        }
+        if ($st.PSObject.Properties['UpdatesPausadasBool'] -and $st.UpdatesPausadasBool) {
+            $resumen += @{ Clase = 'warn'; Texto = "Windows Update en pausa temporal: $($st.EstadoUpdates)"; Modulo = 'PAUSA UPDATES' }
+        }
+        if ($st.PSObject.Properties['DefenderSigAgeDays'] -and $null -ne $st.DefenderSigAgeDays) {
+            $dDef = [int]$st.DefenderSigAgeDays
+            $resumen += Get-Semaforo ($dDef -le 3) "Firmas de Windows Defender al día ($($st.FirmasDefender))" "Revisar firmas de Windows Defender ($dDef días sin actualizar)" "Firmas de Windows Defender desactualizadas ($dDef días)" ($dDef -le 7) "FIRMAS DEFENDER"
+        }
     }
     if ($data.Contains('Benchmark') -and $null -ne $data.Benchmark) {
         $bm = $data.Benchmark
@@ -878,18 +889,59 @@ $hostsTableHtml
         }
 
         $uptimeVal  = if ($null -ne $st.UptimeDias) { "$($st.UptimeDias) dias" } else { "N/D" }
+
+        $diasParcheVal    = "N/D"
+        $diasParcheBadge  = "<span class='badge-neutral'>Registrado</span>"
+        $diasParcheRowCls = ''
+        if ($st.PSObject.Properties['DiasDesdeUltimoParche'] -and $null -ne $st.DiasDesdeUltimoParche) {
+            $dpInt = [int]$st.DiasDesdeUltimoParche
+            $diasParcheVal = "$dpInt días"
+            if ($dpInt -le 40) {
+                $diasParcheBadge = "<span class='badge-ok'>Al día</span>"
+            } elseif ($dpInt -le 75) {
+                $diasParcheRowCls = 'row-warn'
+                $diasParcheBadge  = "<span class='badge-warn'>Revisar</span>"
+            } else {
+                $diasParcheRowCls = 'row-fail'
+                $diasParcheBadge  = "<span class='badge-fail'>Revisar urgente</span>"
+            }
+        }
+
+        $updPauseAct = ($st.PSObject.Properties['UpdatesPausadasBool'] -and [bool]$st.UpdatesPausadasBool)
+        $updEstVal   = if ($st.PSObject.Properties['EstadoUpdates'] -and $st.EstadoUpdates) { [string]$st.EstadoUpdates } else { "Activas" }
+        $updRowCls   = if ($updPauseAct) { 'row-warn' } else { '' }
+        $updBadge    = if ($updPauseAct) { "<span class='badge-warn'>Pausa temporal</span>" } else { "<span class='badge-ok'>Activas</span>" }
+
+        $defEstVal   = if ($st.PSObject.Properties['FirmasDefender'] -and $st.FirmasDefender) { [string]$st.FirmasDefender } else { "" }
+        $defAgeSt    = if ($st.PSObject.Properties['DefenderSigAgeDays'] -and $null -ne $st.DefenderSigAgeDays) { [int]$st.DefenderSigAgeDays } else { $null }
+        $defRowCls   = if ($null -ne $defAgeSt -and $defAgeSt -gt 7) { 'row-fail' } elseif ($null -ne $defAgeSt -and $defAgeSt -gt 3) { 'row-warn' } else { '' }
+        $defBadge    = if ($null -eq $defAgeSt) {
+            "<span class='badge-neutral'>Registrado</span>"
+        } elseif ($defAgeSt -le 3) {
+            "<span class='badge-ok'>Al día</span>"
+        } elseif ($defAgeSt -le 7) {
+            "<span class='badge-warn'>Revisar</span>"
+        } else {
+            "<span class='badge-fail'>Desactualizadas</span>"
+        }
+
         $sysRows = @(
-            @{ Ind = 'Sistema operativo';       Val = $st.SO;                Badge = "<span class='badge-neutral'>Registrado</span>"; Cls = '' }
-            @{ Ind = 'Compilacion (Build)';     Val = $st.Build;             Badge = "<span class='badge-neutral'>Registrado</span>"; Cls = '' }
-            @{ Ind = 'Tiempo de arranque';      Val = $st.TiempoArranque;    Badge = $bootBadge;                                      Cls = $bootRowCls }
-            @{ Ind = 'Tiempo activo (Uptime)';  Val = $uptimeVal;            Badge = "<span class='badge-neutral'>Activo</span>";     Cls = '' }
-            @{ Ind = 'Reinicio pendiente';      Val = $st.ReinicioPendiente; Badge = $rebBadge;                                       Cls = $rebRowCls }
-            @{ Ind = 'Pantallazos azules BSOD'; Val = $st.PantallazosBSOD;   Badge = $bsodBadge;                                      Cls = $bsodRowCls }
-            @{ Ind = 'Integridad imagen DISM';  Val = $st.IntegridadImagen;  Badge = $dismBadge;                                      Cls = $dismRowCls }
-            @{ Ind = 'BitLocker unidad sistema';Val = $st.BitLockerSistema;  Badge = $blBadge;                                        Cls = $blRowCls }
-            @{ Ind = 'Ultima actualizacion';    Val = $st.UltimoUpdate;      Badge = "<span class='badge-neutral'>Registrado</span>"; Cls = '' }
-            @{ Ind = 'Licencia / Activacion';   Val = $st.Activacion;        Badge = $actBadge;                                       Cls = $actRowCls }
+            @{ Ind = 'Sistema operativo';              Val = $st.SO;                Badge = "<span class='badge-neutral'>Registrado</span>"; Cls = '' }
+            @{ Ind = 'Compilacion (Build)';            Val = $st.Build;             Badge = "<span class='badge-neutral'>Registrado</span>"; Cls = '' }
+            @{ Ind = 'Tiempo de arranque';             Val = $st.TiempoArranque;    Badge = $bootBadge;                                      Cls = $bootRowCls }
+            @{ Ind = 'Tiempo activo (Uptime)';         Val = $uptimeVal;            Badge = "<span class='badge-neutral'>Activo</span>";     Cls = '' }
+            @{ Ind = 'Reinicio pendiente';             Val = $st.ReinicioPendiente; Badge = $rebBadge;                                       Cls = $rebRowCls }
+            @{ Ind = 'Pantallazos azules BSOD';        Val = $st.PantallazosBSOD;   Badge = $bsodBadge;                                      Cls = $bsodRowCls }
+            @{ Ind = 'Integridad imagen DISM';         Val = $st.IntegridadImagen;  Badge = $dismBadge;                                      Cls = $dismRowCls }
+            @{ Ind = 'BitLocker unidad sistema';       Val = $st.BitLockerSistema;  Badge = $blBadge;                                        Cls = $blRowCls }
+            @{ Ind = 'Estado de Windows Update';       Val = $updEstVal;            Badge = $updBadge;                                       Cls = $updRowCls }
+            @{ Ind = 'Dias desde el ultimo parche';    Val = $diasParcheVal;        Badge = $diasParcheBadge;                                Cls = $diasParcheRowCls }
+            @{ Ind = 'Ultima actualizacion';           Val = $st.UltimoUpdate;      Badge = "<span class='badge-neutral'>Registrado</span>"; Cls = '' }
         )
+        if ($defEstVal) {
+            $sysRows += @{ Ind = 'Firmas de Windows Defender'; Val = $defEstVal; Badge = $defBadge; Cls = $defRowCls }
+        }
+        $sysRows += @{ Ind = 'Licencia / Activacion'; Val = $st.Activacion; Badge = $actBadge; Cls = $actRowCls }
 
         $sbSys = New-Object System.Text.StringBuilder
         [void]$sbSys.AppendLine('<table class="dt">')

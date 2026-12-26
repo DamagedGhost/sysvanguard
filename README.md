@@ -31,7 +31,7 @@ Cuando usas el comando de arriba, la consola muestra una sola línea de resumen 
 | `[OK] SysVanguard (...) ya esta instalado. Iniciando programa...` | Ya tienes esa versión en tu PC, así que se salta la descarga para no reinstalar encima y abre la ventana de inmediato. |
 | `[ERROR] Verificacion de integridad fallida. No se modifico el equipo.` | La descarga se cortó o el archivo no coincide con el original publicado. Por seguridad, se cancela todo sin tocar nada en tu PC. |
 | `[ERROR] Abre PowerShell como Administrador...` | Falta abrir la consola con permisos de Administrador (necesarios para leer sensores de disco, revisar el arranque o instalar apps). |
-| `[OK] SysVanguard y sus archivos locales fueron eliminados sin dejar rastro.` | Se desinstaló el programa y se borraron todos sus datos locales del equipo. |
+| `[OK] SysVanguard y sus archivos locales fueron eliminados sin dejar rastro.` | Se quitó el programa del equipo sin dejar registros locales. |
 
 ---
 
@@ -39,12 +39,13 @@ Cuando usas el comando de arriba, la consola muestra una sola línea de resumen 
 
 Al abrirse, SysVanguard **adopta automáticamente el tema actual de tu Windows (Claro u Oscuro)**, y desde la esquina superior derecha puedes cambiar entre **Claro** y **Oscuro** cuando quieras.
 
-Está organizado en **5 pestañas limpias** y dos botones estándar en la esquina superior derecha (**Configuración `⚙`** y **Más opciones `•••`**):
+Está organizado en **6 pestañas limpias** y dos botones estándar en la esquina superior derecha (**Configuración `⚙`** y **Más opciones `•••`**):
 
-1. **`Panel`** — Vista rápida del estado actual: nombre del equipo, si ya tienes una medición inicial (*Entrada*), cuántos ajustes tienes activos, si Windows pide reinicio y si WinGet está listo.
-2. **`Diagnóstico`** — Revisa salud de discos (SMART), errores de drivers, tiempos de arranque, pantallazos azules recientes, programas que inician solos, red/hosts, antivirus y consumo real en reposo (sin estresar ni calentar el PC). Los perfiles rápidos (*Rápido*, *Entrada*, *Salida*, *Benchmark Reposo* y *Personalizado*) están sincronizados en ambos sentidos con las casillas. Al terminar, genera un **informe HTML al estilo nativo de `Battery report` de Windows** (fondo oscuro limpio, encabezado cian, tablas sin tarjetas recargadas y hoja de impresión blanca para guardar en PDF con `Ctrl + P`).
-3. **`Tweaks`** — Mejoras útiles de privacidad, rendimiento y limpieza de navegadores (Edge y Brave) con buscador instantáneo, filtros (`Todos`, `Sistema`, `Navegadores`) y selección por sección (`Marcar sección`). Cada ajuste explica qué hace, avisa si pide reinicio `(R)`, verifica su estado real en el sistema (`CheckScript`) y guarda respaldo automático para que puedas **deshacer uno por uno o revertir todo con un clic**.
-4. **`WinUtil`** — Catálogo curado y categorizado con **70 aplicaciones verificadas en Microsoft WinGet**, cada una con su **icono PNG real 32×32 offline**, barra lateral con categorías (con contadores) y **Kits rápidos**, buscador instantáneo y grilla dinámica en 2 columnas equilibradas:
+1. **`Panel`** — Vista rápida del estado actual del equipo (línea base *Entrada*, tweaks activos, estado de actualizaciones, firmas de Windows Defender, reinicio pendiente y WinGet) acompañada de una lista de **sugerencias accionables** con indicador semáforo (verde, amarillo y rojo) para saltar a la sección correspondiente o resolver hallazgos en un clic (como medir *Entrada*, ajustar el espacio para puntos de restauración al 10% o reiniciar).
+2. **`Diagnóstico`** — Revisa salud de discos (SMART), errores de drivers, tiempos de arranque, pantallazos azules recientes, programas que inician solos, red/hosts, antivirus, días reales desde el último parche de Windows y consumo en reposo (sin estresar ni calentar el PC). Al terminar, genera un **informe HTML al estilo nativo de `Battery report` de Windows** listo para guardar en PDF con `Ctrl + P`.
+3. **`Tweaks`** — Mejoras útiles de privacidad, rendimiento y limpieza de navegadores (Edge y Brave) con buscador instantáneo, filtros (`Todos`, `Sistema`, `Navegadores`) y selección por sección. Cada opción indica en lenguaje simple **qué hace**, **cuál es su riesgo** y **cómo se revierte**, distinguiendo ajustes 100% reversibles de limpiezas puntuales **`[ACCIÓN ÚNICA]`**.
+4. **`Actualizaciones`** — Control seguro de actualizaciones adaptado automáticamente a la edición de Windows (**Home** o **Pro/Enterprise**): pausa temporal con fecha de vencimiento y reanudación automática (7 a 35 días), pausa parcial para aplazar versiones mayores recibiendo seguridad en ediciones Pro, exclusión de drivers, Microsoft Store, Office y resumen de programas con versión fijada, garantizando siempre que las **firmas de Windows Defender permanezcan activas y al día**.
+5. **`WinUtil`** — Catálogo curado y categorizado con **70 aplicaciones verificadas en Microsoft WinGet**, cada una con su **icono PNG real 32×32 offline**, barra lateral con categorías y **Kits rápidos**, buscador instantáneo, opción para **fijar versión (`Pin`)** y desinstalación mediante el desinstalador oficial de cada programa *(para limpieza profunda de residuos se incluye `BCUninstaller` dentro del catálogo)*:
    - *Navegadores (Firefox / Gecko)*: Zen Browser, Firefox, LibreWolf, Floorp, Tor Browser.
    - *Navegadores (Chromium)*: Brave, Chrome, Ungoogled Chromium, Vivaldi.
    - *Compresión y Utilidades*: 7-Zip, WinRAR, NanaZip, PeaZip, Everything, PowerToys, QuickLook, LocalSend, Notepad++, SumatraPDF, ShareX.
@@ -52,36 +53,17 @@ Está organizado en **5 pestañas limpias** y dos botones estándar en la esquin
    - *Programación, Runtimes y Cloud*: Git, GitHub CLI, VS Code, Windows Terminal, Starship, Node.js LTS, Python, Java (Temurin / Oracle), Go, Rust, .NET 8, AWS CLI, Docker Desktop, Postman, DBeaver.
    - *Gaming, Comunicación y Alternativas Ligeras*: Steam, Epic Games, Playnite, Discord, Vesktop, Spotify, Spotube, OBS Studio.
    - *Multimedia, Seguridad y Red*: VLC, LibreOffice, GIMP 3, Audacity, Bitwarden, KeePassXC, Tailscale, qBittorrent.
-5. **`Historial`** — Compara el estado *Antes vs. Ahora* del equipo y muestra el registro de los últimos diagnósticos con encabezados legibles en español.
+6. **`Historial`** — Compara el estado *Antes vs. Ahora* del equipo y muestra el registro de los últimos diagnósticos con encabezados legibles en español.
 
 ### Botones de la esquina superior derecha
-- **Configuración (`⚙`)**: abre las preferencias internas del programa — tema (**Claro** / **Oscuro**), carpeta de guardado de reportes, nombre/contacto del encabezado en informes, acceso directo a la carpeta de datos locales y desinstalación sin rastro.
+- **Configuración (`⚙`)**: preferencias internas del programa — tema (**Claro** / **Oscuro**), carpeta de guardado de reportes, nombre/contacto del encabezado en informes, acceso a la carpeta de datos y opción para desinstalar SysVanguard.
 - **Más opciones (`•••`)**: menú secundario con *Abrir último reporte generado*, *Exportar historial (JSON)*, *Buscar actualizaciones*, *Repositorio y guía en GitHub* y *Acerca de SysVanguard*.
 
 ---
 
-## ¿Dónde guarda archivos SysVanguard y cómo borrarlo sin dejar rastro?
+## Desinstalación
 
-Uno de los mayores problemas en Windows son los programas que dejan basura escondida. **SysVanguard no instala servicios en segundo plano, no se agrega al inicio automático de Windows, no crea tareas programadas y no ensucia el Registro con claves propias.**
-
-Todo lo que utiliza vive únicamente en tres lugares fáciles de ubicar desde el botón **Configuración (`⚙`)**:
-
-1. **Carpeta del programa**: `C:\Program Files\SysVanguard`
-2. **Carpeta de datos locales**: `C:\ProgramData\SondeoPC` *(guarda `historial.json` para las comparativas y `tweaks_state.json` para poder revertir ajustes a como estaban antes)*.
-3. **Reportes generados**: en tu **Escritorio** (o la carpeta personalizada que elijas en **Configuración `⚙`**), solo cuando ejecutas un diagnóstico.
-
-### Borrar todo sin dejar rastro
-Cuando terminas de atender el PC de un cliente (o ya no necesitas la herramienta), tienes dos formas de eliminarla al 100%:
-
-- **Desde el programa**: abre **Configuración (`⚙`)** y pulsa **`Desinstalar SysVanguard...`** (muestra solo las rutas que realmente existen en el equipo y te pregunta si antes quieres revertir ajustes activos o conservar los informes HTML).
-- **Desde PowerShell (como Administrador)**:
-  ```powershell
-  # Elimina el programa y su carpeta de datos locales
-  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/DamagedGhost/sysvanguard/main/install.ps1))) -Uninstall
-
-  # Opcional: eliminar tambien los reportes HTML generados en el Escritorio
-  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/DamagedGhost/sysvanguard/main/install.ps1))) -Uninstall -PurgeReports
-  ```
+SysVanguard incluye una opción integrada para desinstalarse del equipo sin dejar registros locales.
 
 ---
 

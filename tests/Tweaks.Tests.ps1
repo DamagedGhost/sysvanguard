@@ -1,4 +1,4 @@
-<#
+﻿<#
     Tweaks.Tests.ps1
     Pruebas Pester aisladas de ida y vuelta (Invoke -> Verify -> Undo -> Verify)
     sobre HKCU:\Software\SysVanguardTest y archivos temporales en %TEMP%.
@@ -12,6 +12,7 @@ Describe 'Motor de Tweaks - Ida y Vuelta, Saneamiento de Snapshots y Secciones D
         $repoRoot = Split-Path -Parent $here
         Import-Module (Join-Path $repoRoot 'modules\Core\Storage.psm1') -Force
         Import-Module (Join-Path $repoRoot 'modules\Actions\Tweaks.psm1') -Force
+        Import-Module (Join-Path $repoRoot 'modules\Actions\Updates.psm1') -Force
 
         $script:TestRegRoot = 'HKCU:\Software\SysVanguardTest'
 
@@ -292,6 +293,119 @@ Describe 'Motor de Tweaks - Ida y Vuelta, Saneamiento de Snapshots y Secciones D
             Assert-Equal ((Get-ItemProperty -LiteralPath "$regRoot\DynNav" -Name 'B').B) '1' 'Disable-TweakProfile debe revertir seccion Navegadores a 1'
         } finally {
             Remove-Item -LiteralPath $regRoot -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It '7. Acciones unicas (reversible=false): etiqueta ACCION UNICA, no cuenta como Activo y Undo-Tweak la omite' {
+        $regRoot = 'HKCU:\Software\SysVanguardTest'
+        $tmpDir = Join-Path $env:TEMP ("sv_pester_" + [guid]::NewGuid().ToString('N'))
+        New-Item -Path $tmpDir -ItemType Directory -Force | Out-Null
+        $catPath   = Join-Path $tmpDir 'catalog.json'
+        $statePath = Join-Path $tmpDir 'tweaks_state.json'
+
+        try {
+            $catObj = [ordered]@{
+                Seguros = @{
+                    TestOneShot = @{
+                        nombre             = 'Limpieza puntual test'
+                        descripcion        = 'Borra temporales de prueba'
+                        advertencia_riesgo = 'Ninguna'
+                        como_se_revierte   = 'Accion unica (no reversible)'
+                        reversible         = $false
+                        requiere_reinicio  = $false
+                        InvokeScript       = @("New-Item -Path '$regRoot\OneShotMarker' -Force | Out-Null")
+                    }
+                }
+            }
+            [System.IO.File]::WriteAllText($catPath, ($catObj | ConvertTo-Json -Depth 8), [System.Text.UTF8Encoding]::new($false))
+
+            $st0 = Get-AllTweaksStatus -CatalogPath $catPath -StateFilePath $statePath
+            Assert-Equal $st0.Tweaks[0].Reversible $false 'Debe marcar Reversible=$false'
+            Assert-Equal $st0.Tweaks[0].Activo $false 'Accion unica no debe figurar como Activo'
+            Assert-True ($st0.Tweaks[0].EstadoTexto -match 'ACCIÓN ÚNICA') 'Debe exponer etiqueta ACCION UNICA'
+
+            Invoke-Tweak -TweakId 'TestOneShot' -CatalogPath $catPath -StateFilePath $statePath | Out-Null
+            Assert-True (Test-Path -LiteralPath "$regRoot\OneShotMarker") 'InvokeScript debe haberse ejecutado'
+
+            $st1 = Get-AllTweaksStatus -CatalogPath $catPath -StateFilePath $statePath
+            Assert-Equal $st1.Tweaks[0].Activo $false 'Tras ejecutar accion unica, Activo sigue en $false'
+            Assert-Equal $st1.Niveles[0].Activos 0 'No debe inflar el contador de tweaks activos del nivel'
+
+            $undoRes = Undo-Tweak -TweakId 'TestOneShot' -CatalogPath $catPath -StateFilePath $statePath
+            Assert-True ($null -eq $undoRes) 'Undo-Tweak debe omitir acciones unicas sin fallar'
+        } finally {
+            Remove-Item -LiteralPath $regRoot -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It '8. Motor Updates.psm1: pausa UTC con canal MMPC de Defender, filtro Home vs Pro y subsistemas reversibles' {
+        $regRoot = 'HKCU:\Software\SysVanguardTest\Updates'
+        $tmpDir  = Join-Path $env:TEMP ("sv_pester_upd_" + [guid]::NewGuid().ToString('N'))
+        New-Item -Path $tmpDir -ItemType Directory -Force | Out-Null
+
+        $mockCfg = @{
+            UxSettingsPath   = "$regRoot\UX\Settings"
+            WuPolicyPath     = "$regRoot\Policies\WindowsUpdate"
+            DefenderSigPath  = "$regRoot\Policies\DefenderSig"
+            StorePolicyPath  = "$regRoot\Policies\WindowsStore"
+            OfficeC2RPath    = "$regRoot\OfficeC2R\Configuration"
+            NtCurrentVerPath = "$regRoot\CurrentVersion"
+            StateFilePath    = (Join-Path $tmpDir 'updates_state.json')
+            LegacyTweaksPath = (Join-Path $tmpDir 'tweaks_state.json')
+            SkipDefenderSync = $true
+        }
+
+        try {
+            New-Item -Path $mockCfg.OfficeC2RPath -Force | Out-Null
+            Set-ItemProperty -LiteralPath $mockCfg.OfficeC2RPath -Name 'UpdatesEnabled' -Value 'True' -Type String
+
+            # 8.1 Pausa temporal UTC + garantia MMPC de Windows Defender + Reanudacion
+            $pauseRes = Set-WindowsUpdateTemporaryPause -Days 14 -CustomConfig $mockCfg
+            Assert-True $pauseRes.Exito 'Set-WindowsUpdateTemporaryPause debe tener exito'
+
+            $stPause = Get-WindowsUpdatePauseState -CustomConfig $mockCfg
+            Assert-Equal $stPause.IsPaused $true 'Debe detectar pausa activa'
+            Assert-True ($stPause.DaysLeft -ge 13 -and $stPause.DaysLeft -le 15) 'Debe calcular ~14 dias restantes'
+
+            $defFallback = (Get-ItemProperty -LiteralPath $mockCfg.DefenderSigPath -Name 'FallbackOrder').FallbackOrder
+            Assert-Equal $defFallback 'MMPC|MicrosoftUpdateServer' 'Pausa debe garantizar canal directo MMPC para firmas de Defender'
+
+            $resResume = Resume-WindowsUpdatePause -CustomConfig $mockCfg
+            Assert-True $resResume.Exito 'Resume-WindowsUpdatePause debe tener exito'
+            Assert-Equal (Get-WindowsUpdatePauseState -CustomConfig $mockCfg).IsPaused $false 'Debe quedar reanudado'
+            Assert-NullOrMissing -RegPath $mockCfg.DefenderSigPath -PropName 'FallbackOrder' -Message 'Al reanudar debe restaurar FallbackOrder original'
+
+            # 8.2 Windows Home bloquea DeferFeatureUpdates; Windows Pro lo permite y revierte
+            $homeBlock = Set-WindowsUpdateFeatureDeferral -Days 180 -EditionOverride 'CoreSingleLanguage' -CustomConfig $mockCfg
+            Assert-Equal $homeBlock.Exito $false 'Windows Home debe rechazar DeferFeatureUpdates GPO inefectiva'
+            Assert-True (-not (Test-Path -LiteralPath $mockCfg.WuPolicyPath)) 'No debe escribir GPO en Windows Home'
+
+            $proOk = Set-WindowsUpdateFeatureDeferral -Days 180 -EditionOverride 'Professional' -CustomConfig $mockCfg
+            Assert-True $proOk.Exito 'Windows Pro debe permitir DeferFeatureUpdates'
+            Assert-Equal ((Get-ItemProperty -LiteralPath $mockCfg.WuPolicyPath -Name 'DeferFeatureUpdatesPeriodInDays').DeferFeatureUpdatesPeriodInDays) '180' 'Debe escribir 180 dias'
+
+            [void](Remove-WindowsUpdateFeatureDeferral -CustomConfig $mockCfg)
+            Assert-NullOrMissing -RegPath $mockCfg.WuPolicyPath -PropName 'DeferFeatureUpdates' -Message 'Debe limpiar DeferFeatureUpdates al revertir'
+
+            # 8.3 Subsistemas ExcludeDrivers, PauseStore y PauseOffice ida y vuelta
+            [void](Set-UpdatesSubsystemToggle -Subsystem 'ExcludeDrivers' -Enable $true -CustomConfig $mockCfg)
+            [void](Set-UpdatesSubsystemToggle -Subsystem 'PauseStore'     -Enable $true -CustomConfig $mockCfg)
+            [void](Set-UpdatesSubsystemToggle -Subsystem 'PauseOffice'    -Enable $true -CustomConfig $mockCfg)
+
+            $ovAct = Get-UpdatesOverview -EditionOverride 'Professional' -CustomConfig $mockCfg -SkipHistoryQuery
+            Assert-Equal $ovAct.DriversExcluded $true 'Drivers deben figurar excluidos'
+            Assert-Equal $ovAct.StorePaused $true 'Store debe figurar pausada'
+            Assert-Equal $ovAct.OfficePaused $true 'Office debe figurar pausado'
+
+            [void](Set-UpdatesSubsystemToggle -Subsystem 'ExcludeDrivers' -Enable $false -CustomConfig $mockCfg)
+            [void](Set-UpdatesSubsystemToggle -Subsystem 'PauseStore'     -Enable $false -CustomConfig $mockCfg)
+            [void](Set-UpdatesSubsystemToggle -Subsystem 'PauseOffice'    -Enable $false -CustomConfig $mockCfg)
+
+            Assert-Equal ((Get-ItemProperty -LiteralPath $mockCfg.OfficeC2RPath -Name 'UpdatesEnabled').UpdatesEnabled) 'True' 'Office debe restaurar UpdatesEnabled=True'
+        } finally {
+            Remove-Item -LiteralPath 'HKCU:\Software\SysVanguardTest' -Recurse -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
         }
     }

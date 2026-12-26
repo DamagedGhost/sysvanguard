@@ -26,8 +26,8 @@
             <Setter Property="Foreground" Value="{DynamicResource ink}"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0,0,0,2"/>
-            <Setter Property="Padding" Value="14,10"/>
-            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="Margin" Value="0,0,3,0"/>
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -500,6 +500,7 @@
                     <Button x:Name="BtnTabPanel" Content="Panel" Style="{StaticResource NavTabButton}" Background="{DynamicResource gold}" Foreground="{DynamicResource bg}" BorderBrush="{DynamicResource gold}"/>
                     <Button x:Name="BtnTabSondeo" Content="Diagnóstico" Style="{StaticResource NavTabButton}"/>
                     <Button x:Name="BtnTabTweaks" Content="Tweaks" Style="{StaticResource NavTabButton}"/>
+                    <Button x:Name="BtnTabActualizaciones" Content="Actualizaciones" Style="{StaticResource NavTabButton}"/>
                     <Button x:Name="BtnTabSoftware" Content="WinUtil" Style="{StaticResource NavTabButton}"/>
                     <Button x:Name="BtnTabComparativa" Content="Historial" Style="{StaticResource NavTabButton}"/>
                 </StackPanel>
@@ -540,11 +541,12 @@
         <!-- CONTENEDOR CENTRAL DE VISTAS -->
         <Grid Grid.Row="1" Margin="16">
 
-            <!-- VISTA 1: PANEL GENERAL -->
+            <!-- VISTA 1: PANEL GENERAL + SUGERENCIAS ACCIONABLES -->
             <Grid x:Name="ViewPanel" Visibility="Visible">
-                <Border Background="{DynamicResource panel}" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="0" Padding="24,20">
+                <Border Background="{DynamicResource panel}" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="0" Padding="22,18">
                     <Grid>
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
@@ -556,60 +558,89 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="Estado general del equipo" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource ink}"/>
-                                <TextBlock Text="Resumen local de diagnóstico, línea base, tweaks aplicados y motor de software" FontSize="12.5" Foreground="{DynamicResource inkDim}" Margin="0,3,0,0"/>
+                                <TextBlock Text="Resumen local de línea base, actualizaciones, firmas de seguridad, tweaks y sugerencias accionables" FontSize="12.5" Foreground="{DynamicResource inkDim}" Margin="0,2,0,0"/>
                             </StackPanel>
                             <Button x:Name="BtnRefrescarPanel" Grid.Column="1" Content="Actualizar estado" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"/>
                         </Grid>
 
-                        <UniformGrid Grid.Row="1" Columns="3" Margin="-6,20,-6,0">
-                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource gold}" BorderThickness="3,1,1,1" CornerRadius="0" Padding="18,16" Margin="6">
+                        <UniformGrid Grid.Row="1" Columns="4" Margin="-4,14,-4,14">
+                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource gold}" BorderThickness="3,1,1,1" CornerRadius="0" Padding="13,10" Margin="4">
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="EQUIPO Y SESIÓN" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
-                                    <TextBlock x:Name="TxtPanelEquipo" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource ink}" Margin="0,10,0,5" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="TxtPanelEquipoSub" Text="Sincronizando..." FontSize="12" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="EQUIPO Y SESIÓN" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                    <TextBlock x:Name="TxtPanelEquipo" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource ink}" Margin="0,5,0,3" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TxtPanelEquipoSub" Text="Sincronizando..." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
 
-                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" CornerRadius="0" Padding="18,16" Margin="6">
+                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" CornerRadius="0" Padding="13,10" Margin="4">
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="LÍNEA BASE (ENTRADA)" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
-                                    <TextBlock x:Name="TxtPanelEntrada" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource ink}" Margin="0,10,0,5" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="TxtPanelEntradaSub" Text="Sincronizando..." FontSize="12" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="LÍNEA BASE (ENTRADA)" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                    <TextBlock x:Name="TxtPanelEntrada" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource ink}" Margin="0,5,0,3" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TxtPanelEntradaSub" Text="Sincronizando..." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
 
-                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" CornerRadius="0" Padding="18,16" Margin="6">
+                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" CornerRadius="0" Padding="13,10" Margin="4">
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="DIAGNÓSTICOS REGISTRADOS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
-                                    <TextBlock x:Name="TxtPanelCorridas" Text="0" FontFamily="Cascadia Mono, Consolas" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource ink}" Margin="0,10,0,5" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="TxtPanelCorridasSub" Text="Sin registros" FontSize="12" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="DIAGNÓSTICOS REGISTRADOS" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                    <TextBlock x:Name="TxtPanelCorridas" Text="0" FontFamily="Cascadia Mono, Consolas" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource ink}" Margin="0,5,0,3" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TxtPanelCorridasSub" Text="Sin registros" FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
 
-                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" CornerRadius="0" Padding="18,16" Margin="6">
+                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" CornerRadius="0" Padding="13,10" Margin="4">
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="TWEAKS ACTIVOS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
-                                    <TextBlock x:Name="TxtPanelTweaks" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource ink}" Margin="0,10,0,5" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="TxtPanelTweaksSub" Text="Sincronizando..." FontSize="12" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="TWEAKS ACTIVOS" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                    <TextBlock x:Name="TxtPanelTweaks" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource ink}" Margin="0,5,0,3" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TxtPanelTweaksSub" Text="Sincronizando..." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
 
-                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" CornerRadius="0" Padding="18,16" Margin="6">
+                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" CornerRadius="0" Padding="13,10" Margin="4">
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="REINICIO PENDIENTE" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
-                                    <TextBlock x:Name="TxtPanelReinicio" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource ink}" Margin="0,10,0,5" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="TxtPanelReinicioSub" Text="Sincronizando..." FontSize="12" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="ACTUALIZACIONES WINDOWS" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                    <TextBlock x:Name="TxtPanelUpdates" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource ink}" Margin="0,5,0,3" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TxtPanelUpdatesSub" Text="Sincronizando..." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
 
-                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" CornerRadius="0" Padding="18,16" Margin="6">
+                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" CornerRadius="0" Padding="13,10" Margin="4">
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="MOTOR MICROSOFT WINGET" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
-                                    <TextBlock x:Name="TxtPanelWinget" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource ink}" Margin="0,10,0,5" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="TxtPanelWingetSub" Text="Sincronizando..." FontSize="12" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="FIRMAS WINDOWS DEFENDER" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                    <TextBlock x:Name="TxtPanelDefender" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource ink}" Margin="0,5,0,3" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TxtPanelDefenderSub" Text="Sincronizando..." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" CornerRadius="0" Padding="13,10" Margin="4">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="REINICIO PENDIENTE" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                    <TextBlock x:Name="TxtPanelReinicio" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource ink}" Margin="0,5,0,3" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TxtPanelReinicioSub" Text="Sincronizando..." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" CornerRadius="0" Padding="13,10" Margin="4">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="MOTOR MICROSOFT WINGET" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                    <TextBlock x:Name="TxtPanelWinget" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource ink}" Margin="0,5,0,3" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TxtPanelWingetSub" Text="Sincronizando..." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
                         </UniformGrid>
+
+                        <Grid Grid.Row="2">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="SUGERENCIAS Y HALLAZGOS ACCIONABLES" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource gold}" Margin="0,2,0,8"/>
+                            <Border Grid.Row="1" Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="0" Padding="10">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="PanelSugerencias"/>
+                                </ScrollViewer>
+                            </Border>
+                        </Grid>
                     </Grid>
                 </Border>
             </Grid>
@@ -739,13 +770,200 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock x:Name="TxtTweaksHint" Grid.Column="0" VerticalAlignment="Center" Foreground="{DynamicResource inkDim}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"
-                                   Text="Pasa el cursor sobre un tweak para ver su explicación y advertencias. (R) indica que requiere reiniciar Windows."/>
+                                   Text="Pasa el cursor sobre un tweak para ver qué hace, su riesgo y cómo se revierte. (R) = requiere reiniciar · [ACCIÓN ÚNICA] = limpieza puntual."/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
                             <Button x:Name="BtnAplicarTweaks" Content="Aplicar marcados (0)" Style="{StaticResource ActionButton}"/>
                             <Button x:Name="BtnRevertirTweaks" Content="Revertir marcados (0)" Style="{StaticResource DangerButton}"/>
                             <Button x:Name="BtnRevertirTodo" Content="Revertir todo" Style="{StaticResource DangerButton}"/>
                         </StackPanel>
                     </Grid>
+                </Border>
+            </Grid>
+
+            <!-- VISTA 4: ACTUALIZACIONES (ADAPTADA A EDICION DE WINDOWS + DEFENDER SIEMPRE AL DIA) -->
+            <Grid x:Name="ViewActualizaciones" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Background="{DynamicResource panel}" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="0" Padding="18,14" Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid Grid.Row="0" Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Control seguro de actualizaciones" FontSize="16.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}"/>
+                                <TextBlock Text="Sin desactivar servicios críticos del sistema · Las definiciones de Windows Defender se mantienen siempre activas y al día" FontSize="12" Foreground="{DynamicResource inkDim}" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="BtnActualizarFirmasDefender" Content="Actualizar firmas Defender" Style="{StaticResource SecondaryButton}"/>
+                                <Button x:Name="BtnRefrescarUpdates" Content="Actualizar estado" Style="{StaticResource SecondaryButton}"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <UniformGrid Grid.Row="1" Columns="4" Margin="-4,0,-4,0">
+                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="12,8" Margin="4">
+                                <StackPanel>
+                                    <TextBlock Text="EDICIÓN DETECTADA" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                    <TextBlock x:Name="TxtUpdEdicion" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ink}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="12,8" Margin="4">
+                                <StackPanel>
+                                    <TextBlock Text="ÚLTIMO PARCHE DE WINDOWS" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                    <TextBlock x:Name="TxtUpdUltimoParche" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ink}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="12,8" Margin="4">
+                                <StackPanel>
+                                    <TextBlock Text="ESTADO WINDOWS UPDATE" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                    <TextBlock x:Name="TxtUpdEstadoPausa" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ink}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="12,8" Margin="4">
+                                <StackPanel>
+                                    <TextBlock Text="FIRMAS WINDOWS DEFENDER" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                    <TextBlock x:Name="TxtUpdFirmasDefender" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ink}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="1" Background="{DynamicResource panel}" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="0" Padding="16">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <!-- Tarjeta 1: Pausa temporal completa con vencimiento (Home y Pro) -->
+                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource gold}" BorderThickness="3,1,1,1" Padding="16,14" Margin="0,0,0,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,18,0">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <TextBlock Text="Pausa temporal con reanudación automática" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}" VerticalAlignment="Center"/>
+                                            <Border Background="{DynamicResource panel2}" BorderBrush="{DynamicResource line}" BorderThickness="1" Padding="6,1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock x:Name="TxtBadgePausaTotal" Text="Activas normalmente" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ok}"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="Qué hace: detiene temporalmente las actualizaciones de Windows hasta la fecha elegida, manteniendo siempre activas y al día las firmas de protección de Windows Defender." FontSize="12" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Riesgo: bajo, porque nunca deja el equipo sin parches de forma indefinida; al llegar la fecha, Windows vuelve a actualizar por su cuenta." FontSize="12" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Cómo se revierte: sola al cumplirse el plazo elegido, o al instante con el botón Reanudar ahora." FontSize="12" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Width="215">
+                                        <ComboBox x:Name="CmbDiasPausaTotal" SelectedIndex="1" Margin="0,0,0,6">
+                                            <ComboBoxItem Content="7 días" Tag="7"/>
+                                            <ComboBoxItem Content="14 días (recomendado)" Tag="14"/>
+                                            <ComboBoxItem Content="21 días" Tag="21"/>
+                                            <ComboBoxItem Content="35 días (máximo seguro)" Tag="35"/>
+                                        </ComboBox>
+                                        <Button x:Name="BtnAplicarPausaTotal" Content="Pausar con fecha" Style="{StaticResource ActionButton}" Margin="0,0,0,4"/>
+                                        <Button x:Name="BtnReanudarUpdates" Content="Reanudar ahora" Style="{StaticResource SecondaryButton}" Margin="0"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- Tarjeta 2: Pausa parcial (Solo Pro / Enterprise / Education) -->
+                            <Border x:Name="CardDeferFeature" Background="{DynamicResource bg}" BorderBrush="{DynamicResource info}" BorderThickness="3,1,1,1" Padding="16,14" Margin="0,0,0,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,18,0">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <TextBlock Text="Pausa parcial: recibir seguridad y aplazar cambios grandes de versión" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}" VerticalAlignment="Center"/>
+                                            <Border Background="{DynamicResource panel2}" BorderBrush="{DynamicResource line}" BorderThickness="1" Padding="6,1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock x:Name="TxtBadgeDeferFeature" Text="Inactivo" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock x:Name="TxtAvisoHomeDefer" Visibility="Collapsed"
+                                                   Text="Disponible solo en ediciones Windows Pro, Enterprise o Education. En Windows Home Microsoft ignora esta opción; utiliza la pausa temporal con fecha de arriba (las firmas de Windows Defender siguen al día)."
+                                                   FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource warn}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                        <TextBlock Text="Qué hace: deja instalar normalmente los parches mensuales de seguridad y las firmas de Windows Defender, pero pospone saltos grandes de versión anual (por ejemplo pasar de 23H2 a 24H2)." FontSize="12" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Riesgo: ninguno para la seguridad; puede mostrar en Windows Update el aviso informativo de opciones administradas por tu organización." FontSize="12" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Cómo se revierte: pulsando Quitar aplazamiento se elimina la política y el equipo vuelve a recibir versiones anuales." FontSize="12" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Width="215">
+                                        <ComboBox x:Name="CmbDiasDeferFeature" SelectedIndex="1" Margin="0,0,0,6">
+                                            <ComboBoxItem Content="90 días" Tag="90"/>
+                                            <ComboBoxItem Content="180 días (recomendado)" Tag="180"/>
+                                            <ComboBoxItem Content="365 días (máximo)" Tag="365"/>
+                                        </ComboBox>
+                                        <Button x:Name="BtnAplicarDeferFeature" Content="Activar pausa parcial" Style="{StaticResource ActionButton}" Margin="0,0,0,4"/>
+                                        <Button x:Name="BtnQuitarDeferFeature" Content="Quitar aplazamiento" Style="{StaticResource SecondaryButton}" Margin="0"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- Sub-tarjetas en 2 columnas: Drivers, Store, Office y Apps fijadas con WinGet Pin -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <!-- Drivers -->
+                                <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="14,12" Margin="0,0,0,12">
+                                    <StackPanel>
+                                        <TextBlock Text="Evitar reemplazo automático de drivers" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}"/>
+                                        <TextBlock x:Name="TxtEstadoExcludeDrivers" Text="Estado: Inactivo" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}" Margin="0,3,0,6"/>
+                                        <TextBlock Text="Qué hace: impide que Windows Update cambie por su cuenta tus controladores de video, audio o red." FontSize="11.5" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Riesgo: bajo; recuerda actualizar drivers importantes desde la web del fabricante." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Cómo se revierte: con el botón inferior se restaura la descarga automática de drivers." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <Button x:Name="BtnToggleExcludeDrivers" Content="Excluir drivers de Windows Update" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Microsoft Store -->
+                                <Border Grid.Row="0" Grid.Column="2" Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="14,12" Margin="0,0,0,12">
+                                    <StackPanel>
+                                        <TextBlock Text="Actualizaciones automáticas de Microsoft Store" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}"/>
+                                        <TextBlock x:Name="TxtEstadoPauseStore" Text="Estado: Descarga automática" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}" Margin="0,3,0,6"/>
+                                        <TextBlock Text="Qué hace: evita que la Tienda de Windows descargue actualizaciones de apps en segundo plano." FontSize="11.5" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Riesgo: bajo; puedes seguir actualizando tus apps manualmente dentro de Microsoft Store." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Cómo se revierte: con el botón inferior vuelve la actualización automática normal." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <Button x:Name="BtnTogglePauseStore" Content="Pausar descargas automáticas de Store" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Microsoft Office -->
+                                <Border Grid.Row="1" Grid.Column="0" Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="14,12">
+                                    <StackPanel>
+                                        <TextBlock Text="Actualizaciones automáticas de Microsoft Office" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}"/>
+                                        <TextBlock x:Name="TxtEstadoPauseOffice" Text="Estado: Comprobando..." FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}" Margin="0,3,0,6"/>
+                                        <TextBlock Text="Qué hace: detiene las actualizaciones silenciosas en segundo plano de Word, Excel y Office Click-to-Run." FontSize="11.5" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Riesgo: recuerda reactivarlo o actualizar desde Cuenta en Office periódicamente." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Cómo se revierte: con el botón inferior restaura el estado original respaldado de Office." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <Button x:Name="BtnTogglePauseOffice" Content="Pausar actualizaciones de Office" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Resumen de programas fijados (WinGet Pin) -->
+                                <Border Grid.Row="1" Grid.Column="2" Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="14,12">
+                                    <StackPanel>
+                                        <TextBlock Text="Programas con versión fijada (WinGet Pin)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}"/>
+                                        <TextBlock Text="Las aplicaciones fijadas desde la pestaña WinUtil no se sobrescriben al actualizar programas por lote:" FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,3,0,8"/>
+                                        <StackPanel x:Name="PanelPinnedApps"/>
+                                        <TextBlock x:Name="TxtEmptyPinnedApps" Text="Ningún programa tiene su versión fijada actualmente." FontSize="11.5" Foreground="{DynamicResource inkDim}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
                 </Border>
             </Grid>
 
@@ -816,10 +1034,11 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="TxtSoftwareHint" Grid.Column="0" VerticalAlignment="Center" Foreground="{DynamicResource inkDim}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"
-                                       Text="Catálogo oficial verificado en Microsoft WinGet."/>
+                                       Text="Catálogo oficial WinGet · Usa el desinstalador de cada programa (para residuos profundos usa BCUninstaller)."/>
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
                                 <Button x:Name="BtnInstalarSoftware" Content="Instalar (0)" Style="{StaticResource ActionButton}"/>
                                 <Button x:Name="BtnActualizarSoftware" Content="Actualizar (0)" Style="{StaticResource SecondaryButton}"/>
+                                <Button x:Name="BtnFijarSoftware" Content="Fijar versión (0)" Style="{StaticResource SecondaryButton}" ToolTip="Fija o desfija la versión de los programas instalados marcados (winget pin) para que no entren en Actualizar"/>
                                 <Button x:Name="BtnDesinstalarSoftware" Content="Desinstalar (0)" Style="{StaticResource DangerButton}"/>
                             </StackPanel>
                         </Grid>

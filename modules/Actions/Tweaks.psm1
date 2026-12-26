@@ -1,4 +1,4 @@
-<#
+﻿<#
     Tweaks.psm1
     Gestor de Perfiles y Tweaks Reversibles para SysVanguard.
     Soporta:
@@ -289,14 +289,23 @@ function Test-SingleTweakActive {
         } catch {}
     }
 
-    # 4. Para limpiezas puntuales u otros scripts, consultar estado registrado en tweaks_state.json
-    $activoGuardado = ($null -ne $savedEntry -and $savedEntry.Activo -eq $true)
-    $esLimpieza = ($TweakId -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup'))
-    $texto = if ($activoGuardado) {
-        if ($esLimpieza) { "EJECUTADO ($($savedEntry.Fecha))" } else { "ACTIVO" }
-    } else {
-        "INACTIVO"
+    # 4. Para acciones unicas (no reversibles) u otros scripts, consultar propiedad 'reversible' y estado registrado
+    $esAccionUnica = ($TweakObj.PSObject.Properties['reversible'] -and $TweakObj.reversible -eq $false) -or ($TweakId -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup'))
+    if ($esAccionUnica) {
+        $fueEjecutado = ($null -ne $savedEntry -and $savedEntry.Fecha)
+        $textoAccion  = if ($fueEjecutado) { "ACCIÓN ÚNICA (Última ejecución: $($savedEntry.Fecha))" } else { "ACCIÓN ÚNICA" }
+        return [PSCustomObject]@{
+            Id          = $TweakId
+            Activo      = $false
+            Completo    = $false
+            Parcial     = $false
+            EstadoTexto = $textoAccion
+            TieneBackup = $false
+        }
     }
+
+    $activoGuardado = ($null -ne $savedEntry -and $savedEntry.Activo -eq $true)
+    $texto = if ($activoGuardado) { "ACTIVO" } else { "INACTIVO" }
 
     return [PSCustomObject]@{
         Id          = $TweakId
@@ -347,7 +356,19 @@ function Get-AllTweaksStatus {
             $tVal = $prop.Value
             $st = Test-SingleTweakActive -TweakId $tId -TweakObj $tVal -SavedState $saved -StateFilePath $StateFilePath
 
-            $reqReboot = ($tVal.PSObject.Properties['requiere_reinicio'] -and $tVal.requiere_reinicio -eq $true)
+            $reqReboot    = ($tVal.PSObject.Properties['requiere_reinicio'] -and $tVal.requiere_reinicio -eq $true)
+            $esReversible = (-not $tVal.PSObject.Properties['reversible']) -or ([bool]$tVal.reversible)
+            if ($tId -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup') -and -not $tVal.PSObject.Properties['reversible']) {
+                $esReversible = $false
+            }
+            $comoRevierte = if ($tVal.PSObject.Properties['como_se_revierte'] -and $tVal.como_se_revierte) {
+                [string]$tVal.como_se_revierte
+            } elseif ($esReversible) {
+                "Con el botón Revertir: restaura automáticamente los valores originales respaldados."
+            } else {
+                "Acción única (no reversible)."
+            }
+
             $itemInfo = [PSCustomObject]@{
                 Indice           = $globalIdx
                 Id               = $tId
@@ -356,6 +377,8 @@ function Get-AllTweaksStatus {
                 Nombre           = $tVal.nombre
                 Descripcion      = $tVal.descripcion
                 Advertencia      = $tVal.advertencia_riesgo
+                ComoSeRevierte   = $comoRevierte
+                Reversible       = $esReversible
                 RequiereReinicio = $reqReboot
                 Activo           = $st.Activo
                 Completo         = $st.Completo
@@ -369,11 +392,13 @@ function Get-AllTweaksStatus {
             $globalIdx++
         }
 
-        $activosCount = @($itemsNivel | Where-Object Activo).Count
-        $totalCount   = $itemsNivel.Count
-        $estadoPerfil = if ($activosCount -eq 0) { "INACTIVO" }
-                        elseif ($activosCount -eq $totalCount) { "PERFIL ACTIVO ($activosCount/$totalCount)" }
-                        else { "PARCIALMENTE ACTIVO ($activosCount/$totalCount)" }
+        $reversiblesNivel = @($itemsNivel | Where-Object Reversible)
+        $activosCount     = @($reversiblesNivel | Where-Object Activo).Count
+        $totalCount       = $itemsNivel.Count
+        $metaTotal        = if ($reversiblesNivel.Count -gt 0) { $reversiblesNivel.Count } else { $totalCount }
+        $estadoPerfil     = if ($activosCount -eq 0) { "INACTIVO" }
+                            elseif ($activosCount -eq $metaTotal) { "PERFIL ACTIVO ($activosCount/$metaTotal)" }
+                            else { "PARCIALMENTE ACTIVO ($activosCount/$metaTotal)" }
 
         $nivelesResult += [PSCustomObject]@{
             Key          = $secName
@@ -519,11 +544,12 @@ function Invoke-Tweak {
     }
 
     # 4. Guardar estado y snapshot
+    $esAccionUnicaInvoke = ($tweakObj.PSObject.Properties['reversible'] -and $tweakObj.reversible -eq $false) -or ($TweakId -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup'))
     $record = [PSCustomObject]@{
         Id          = $TweakId
         Nivel       = $NivelKey
         Nombre      = $tweakObj.nombre
-        Activo      = $true
+        Activo      = (-not $esAccionUnicaInvoke)
         Fecha       = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
         RegSnapshot = $regSnapshots
         SvcSnapshot = $svcSnapshots
@@ -560,6 +586,11 @@ function Undo-Tweak {
     }
     if (-not $tweakObj) {
         Write-Host "No se encontro el tweak '$TweakId' en el catalogo." -ForegroundColor Red
+        return $null
+    }
+
+    if (($tweakObj.PSObject.Properties['reversible'] -and $tweakObj.reversible -eq $false) -or ($TweakId -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup'))) {
+        Write-Host "  [i] '$($tweakObj.nombre)' es una accion unica (no reversible); se omite reversion." -ForegroundColor DarkGray
         return $null
     }
 
@@ -735,14 +766,14 @@ function Enable-TweakProfile {
     Write-Host ""
     $requirioReinicio = $false
     foreach ($item in $nivelObj.Items) {
-        if ($item.Completo -and $item.Id -notin @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup')) {
+        if ($item.Completo -and $item.Reversible) {
             Write-Host "  [=] Ya estaba activo (omitido): $($item.Nombre)" -ForegroundColor DarkGray
             continue
         }
         if ($item.Id -eq 'WPFTweaksDiskCleanup' -and -not $Force) {
-            $confDism = Read-Host "  [!] '$($item.Nombre)' ejecuta DISM /ResetBase (tarda 15-45 min y es irreversible). Ejecutar tambien? (s/n, por defecto n)"
+            $confDism = Read-Host "  [!] '$($item.Nombre)' ejecuta limpieza profunda DISM (puede tardar 10-30 min y es accion unica). Ejecutar tambien? (s/n, por defecto n)"
             if ($confDism -ne 's') {
-                Write-Host "  [=] Omitido DISM /ResetBase por seguridad." -ForegroundColor Yellow
+                Write-Host "  [=] Omitida limpieza DISM." -ForegroundColor Yellow
                 continue
             }
         }
@@ -786,7 +817,7 @@ function Disable-TweakProfile {
 
     Write-Host ""
     foreach ($item in $nivelObj.Items) {
-        if ($item.Id -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup')) { continue }
+        if (-not $item.Reversible) { continue }
         Undo-Tweak -TweakId $item.Id -CatalogPath $CatalogPath -StateFilePath $StateFilePath | Out-Null
     }
     Write-Host "`n[COMPLETADO] El perfil '$NivelKey' ha sido desactivado y restaurado." -ForegroundColor Green
@@ -816,7 +847,7 @@ function Restore-AllTweakProfiles {
     $statusAll = Get-AllTweaksStatus -CatalogPath $CatalogPath -StateFilePath $StateFilePath
     Write-Host ""
     foreach ($t in $statusAll.Tweaks) {
-        if ($t.Id -in @('WPFTweaksDeleteTempFiles', 'WPFTweaksDiskCleanup')) { continue }
+        if (-not $t.Reversible) { continue }
         if ($t.Activo -or $t.TieneBackup) {
             Undo-Tweak -TweakId $t.Id -CatalogPath $CatalogPath -StateFilePath $StateFilePath | Out-Null
         }
