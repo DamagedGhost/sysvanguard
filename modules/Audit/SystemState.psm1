@@ -58,8 +58,14 @@ function Test-SystemRebootPending {
     }
     try {
         $sm = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name 'PendingFileRenameOperations' -ErrorAction SilentlyContinue
-        if ($sm -and $sm.PendingFileRenameOperations -and @($sm.PendingFileRenameOperations | Where-Object { $_ }).Count -gt 0) {
-            $motivos += "Renombrado de archivos"
+        if ($sm -and $sm.PendingFileRenameOperations) {
+            # Filtrar entradas vacias o fantasma que Windows/GamingServices deja atascadas tras reiniciar (ej. *1\??\...\gamingservicesproxy_*.dll.0)
+            $realRenames = @($sm.PendingFileRenameOperations | Where-Object {
+                $_ -and ($_.Trim() -ne '') -and ($_ -notmatch '^\*\d+\\\?\?\\') -and ($_ -notmatch '(?i)gamingservicesproxy')
+            })
+            if ($realRenames.Count -gt 0) {
+                $motivos += "Renombrado de archivos"
+            }
         }
     } catch {}
 

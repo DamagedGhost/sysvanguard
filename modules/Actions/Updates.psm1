@@ -34,6 +34,7 @@ function Get-UpdatesRegistryConfig {
         WuPolicyPath      = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
         DefenderSigPath   = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Signature Updates'
         StorePolicyPath   = 'HKLM:\SOFTWARE\Policies\Microsoft\WindowsStore'
+        StoreWuPath       = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsStore\WindowsUpdate'
         OfficeC2RPath     = 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration'
         NtCurrentVerPath  = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
         StateFilePath     = (Join-Path $dir 'updates_state.json')
@@ -640,16 +641,36 @@ function Set-UpdatesSubsystemToggle {
             $targets = @(
                 @{ Path = $cfg.StorePolicyPath; Name = 'AutoDownload'; Type = 'DWord'; DefaultOnRemove = $null }
             )
+            if ($cfg.ContainsKey('StoreWuPath') -and $cfg.StoreWuPath) {
+                $targets += @{ Path = $cfg.StoreWuPath; Name = 'AutoDownload'; Type = 'DWord'; DefaultOnRemove = $null }
+            }
+            $touchTasks = (-not $cfg.ContainsKey('SkipDefenderSync') -or -not $cfg.SkipDefenderSync)
+            $storeTasks = @('ScanForUpdates', 'ScanForUpdatesAsUser')
             if ($Enable) {
                 Save-RegistryValueSnapshot -ControlId 'PauseStore' -Targets $targets -StateFilePath $cfg.StateFilePath
-                if (-not (Test-Path -LiteralPath $cfg.StorePolicyPath -ErrorAction SilentlyContinue)) {
-                    New-Item -Path $cfg.StorePolicyPath -Force -ErrorAction Stop | Out-Null
+                foreach ($t in $targets) {
+                    if (-not (Test-Path -LiteralPath $t.Path -ErrorAction SilentlyContinue)) {
+                        New-Item -Path $t.Path -Force -ErrorAction SilentlyContinue | Out-Null
+                    }
+                    Set-ItemProperty -LiteralPath $t.Path -Name 'AutoDownload' -Value 2 -Type DWord -Force -ErrorAction SilentlyContinue
                 }
-                Set-ItemProperty -LiteralPath $cfg.StorePolicyPath -Name 'AutoDownload' -Value 2 -Type DWord -Force
-                return [ordered]@{ Exito = $true; Mensaje = "Descargas automáticas de Microsoft Store pausadas (puedes seguir actualizando manualmente)." }
+                if ($touchTasks) {
+                    # En Windows 11 Home la GPO de WindowsStore suele ser ignorada; pausar tambien las tareas InstallService\ScanForUpdates*
+                    foreach ($tn in $storeTasks) {
+                        Get-ScheduledTask -TaskPath '\Microsoft\Windows\InstallService\' -TaskName $tn -ErrorAction SilentlyContinue |
+                            Disable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null
+                    }
+                }
+                return [ordered]@{ Exito = $true; Mensaje = "Descargas automáticas de Microsoft Store pausadas (GPO + tareas de escaneo en segundo plano; puedes seguir actualizando manualmente)." }
             } else {
                 Restore-RegistryValueSnapshot -ControlId 'PauseStore' -AllowedTargets $targets -StateFilePath $cfg.StateFilePath
-                return [ordered]@{ Exito = $true; Mensaje = "Actualizaciones automáticas de Microsoft Store restauradas." }
+                if ($touchTasks) {
+                    foreach ($tn in $storeTasks) {
+                        Get-ScheduledTask -TaskPath '\Microsoft\Windows\InstallService\' -TaskName $tn -ErrorAction SilentlyContinue |
+                            Enable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null
+                    }
+                }
+                return [ordered]@{ Exito = $true; Mensaje = "Actualizaciones automáticas de Microsoft Store restauradas (política y tareas programadas)." }
             }
         }
         'PauseOffice' {

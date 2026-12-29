@@ -316,6 +316,9 @@ function Show-SysVanguardGui {
     $TxtUpdUltimoParche          = $window.FindName("TxtUpdUltimoParche")
     $TxtUpdEstadoPausa           = $window.FindName("TxtUpdEstadoPausa")
     $TxtUpdFirmasDefender        = $window.FindName("TxtUpdFirmasDefender")
+    $CardModoEstandar            = $window.FindName("CardModoEstandar")
+    $TxtBadgeModoEstandar        = $window.FindName("TxtBadgeModoEstandar")
+    $CardPausaTotal              = $window.FindName("CardPausaTotal")
     $TxtBadgePausaTotal          = $window.FindName("TxtBadgePausaTotal")
     $CmbDiasPausaTotal           = $window.FindName("CmbDiasPausaTotal")
     $BtnAplicarPausaTotal        = $window.FindName("BtnAplicarPausaTotal")
@@ -326,12 +329,17 @@ function Show-SysVanguardGui {
     $CmbDiasDeferFeature         = $window.FindName("CmbDiasDeferFeature")
     $BtnAplicarDeferFeature      = $window.FindName("BtnAplicarDeferFeature")
     $BtnQuitarDeferFeature       = $window.FindName("BtnQuitarDeferFeature")
+    $RowExcludeDrivers           = $window.FindName("RowExcludeDrivers")
     $TxtEstadoExcludeDrivers     = $window.FindName("TxtEstadoExcludeDrivers")
     $BtnToggleExcludeDrivers     = $window.FindName("BtnToggleExcludeDrivers")
+    $RowPauseStore               = $window.FindName("RowPauseStore")
     $TxtEstadoPauseStore         = $window.FindName("TxtEstadoPauseStore")
     $BtnTogglePauseStore         = $window.FindName("BtnTogglePauseStore")
+    $RowPauseOffice              = $window.FindName("RowPauseOffice")
     $TxtEstadoPauseOffice        = $window.FindName("TxtEstadoPauseOffice")
     $BtnTogglePauseOffice        = $window.FindName("BtnTogglePauseOffice")
+    $RowPinnedApps               = $window.FindName("RowPinnedApps")
+    $TxtBadgePinnedApps          = $window.FindName("TxtBadgePinnedApps")
     $PanelPinnedApps             = $window.FindName("PanelPinnedApps")
     $TxtEmptyPinnedApps          = $window.FindName("TxtEmptyPinnedApps")
 
@@ -1282,62 +1290,81 @@ function Show-SysVanguardGui {
             }
         }
 
+        $brushLine = $window.TryFindResource('line')
+        $brushGold = $window.TryFindResource('gold')
+        $brushInfo = $window.TryFindResource('info')
+
+        if ($TxtBadgeModoEstandar) {
+            $esEstandar = (-not [bool]$ov.PauseState.IsPaused)
+            $TxtBadgeModoEstandar.Text = if ($esEstandar) { "Activo" } else { "En pausa" }
+            $TxtBadgeModoEstandar.Foreground = if ($esEstandar) { $brushOk } else { $brushInkDim }
+        }
+        if ($CardModoEstandar) {
+            $CardModoEstandar.BorderBrush = if (-not [bool]$ov.PauseState.IsPaused) { $brushOk } else { $brushLine }
+        }
+        if ($CardPausaTotal) {
+            $CardPausaTotal.BorderBrush = if ([bool]$ov.PauseState.IsPaused) { $brushGold } else { $brushLine }
+        }
         if ($TxtBadgePausaTotal) {
-            $TxtBadgePausaTotal.Text = $ov.PauseState.SummaryText
-            $TxtBadgePausaTotal.Foreground = if ($ov.PauseState.IsPaused) { $brushWarn } else { $brushOk }
+            $TxtBadgePausaTotal.Text = if ($ov.PauseState.IsPaused) { "Activa ($($ov.PauseState.DaysLeft) d)" } else { "Inactiva" }
+            $TxtBadgePausaTotal.Foreground = if ($ov.PauseState.IsPaused) { $brushWarn } else { $brushInkDim }
         }
         if ($BtnReanudarUpdates) {
             $BtnReanudarUpdates.IsEnabled = [bool]$ov.PauseState.IsPaused
         }
 
         if ($ov.Edition.SupportsDeferPolicies) {
-            if ($CardDeferFeature)      { $CardDeferFeature.Opacity = 1.0 }
+            if ($CardDeferFeature)      { $CardDeferFeature.Opacity = 1.0; $CardDeferFeature.BorderBrush = if ($ov.DeferActive) { $brushInfo } else { $brushLine } }
             if ($TxtAvisoHomeDefer)     { $TxtAvisoHomeDefer.Visibility = 'Collapsed' }
             if ($CmbDiasDeferFeature)   { $CmbDiasDeferFeature.IsEnabled = $true }
             if ($BtnAplicarDeferFeature){ $BtnAplicarDeferFeature.IsEnabled = $true }
             if ($BtnQuitarDeferFeature) { $BtnQuitarDeferFeature.IsEnabled = [bool]$ov.DeferActive }
             if ($TxtBadgeDeferFeature) {
-                $TxtBadgeDeferFeature.Text = if ($ov.DeferActive) { "Activo ($($ov.DeferDays) días)" } else { "Inactivo" }
-                $TxtBadgeDeferFeature.Foreground = if ($ov.DeferActive) { $brushOk } else { $brushInkDim }
+                $TxtBadgeDeferFeature.Text = if ($ov.DeferActive) { "Activo ($($ov.DeferDays) d)" } else { "Inactivo" }
+                $TxtBadgeDeferFeature.Foreground = if ($ov.DeferActive) { $brushInfo } else { $brushInkDim }
             }
         } else {
-            if ($CardDeferFeature)      { $CardDeferFeature.Opacity = 0.84 }
+            if ($CardDeferFeature)      { $CardDeferFeature.Opacity = 0.58; $CardDeferFeature.BorderBrush = $brushLine }
             if ($TxtAvisoHomeDefer)     { $TxtAvisoHomeDefer.Visibility = 'Visible' }
             if ($CmbDiasDeferFeature)   { $CmbDiasDeferFeature.IsEnabled = $false }
             if ($BtnAplicarDeferFeature){ $BtnAplicarDeferFeature.IsEnabled = $false }
             if ($BtnQuitarDeferFeature) { $BtnQuitarDeferFeature.IsEnabled = $false }
             if ($TxtBadgeDeferFeature) {
                 $TxtBadgeDeferFeature.Text = "Solo Pro / Enterprise"
-                $TxtBadgeDeferFeature.Foreground = $brushWarn
+                $TxtBadgeDeferFeature.Foreground = $brushInkDim
             }
         }
 
         if ($TxtEstadoExcludeDrivers -and $BtnToggleExcludeDrivers) {
-            $TxtEstadoExcludeDrivers.Text = if ($ov.DriversExcluded) { "Estado: Activo (drivers excluidos de Windows Update)" } else { "Estado: Inactivo (Windows instala drivers)" }
+            $TxtEstadoExcludeDrivers.Text = if ($ov.DriversExcluded) { "Protegido (excluidos)" } else { "Automático (Windows)" }
             $TxtEstadoExcludeDrivers.Foreground = if ($ov.DriversExcluded) { $brushOk } else { $brushInkDim }
+            if ($RowExcludeDrivers) { $RowExcludeDrivers.BorderBrush = if ($ov.DriversExcluded) { $brushOk } else { $brushLine } }
             $BtnToggleExcludeDrivers.Tag = (-not [bool]$ov.DriversExcluded)
-            $BtnToggleExcludeDrivers.Content = if ($ov.DriversExcluded) { "Restaurar drivers automáticos" } else { "Excluir drivers de Windows Update" }
+            $BtnToggleExcludeDrivers.Content = if ($ov.DriversExcluded) { "Restaurar drivers" } else { "Excluir drivers" }
         }
 
         if ($TxtEstadoPauseStore -and $BtnTogglePauseStore) {
-            $TxtEstadoPauseStore.Text = if ($ov.StorePaused) { "Estado: Pausadas (solo actualización manual)" } else { "Estado: Descarga automática activa" }
+            $TxtEstadoPauseStore.Text = if ($ov.StorePaused) { "Pausado (manual)" } else { "Automático" }
             $TxtEstadoPauseStore.Foreground = if ($ov.StorePaused) { $brushWarn } else { $brushOk }
+            if ($RowPauseStore) { $RowPauseStore.BorderBrush = if ($ov.StorePaused) { $brushGold } else { $brushLine } }
             $BtnTogglePauseStore.Tag = (-not [bool]$ov.StorePaused)
-            $BtnTogglePauseStore.Content = if ($ov.StorePaused) { "Reactivar descargas automáticas de Store" } else { "Pausar descargas automáticas de Store" }
+            $BtnTogglePauseStore.Content = if ($ov.StorePaused) { "Reactivar Store" } else { "Pausar Store" }
         }
 
         if ($TxtEstadoPauseOffice -and $BtnTogglePauseOffice) {
             if (-not $ov.OfficeInstalled) {
-                $TxtEstadoPauseOffice.Text = "Estado: Microsoft Office (Click-to-Run) no detectado"
+                $TxtEstadoPauseOffice.Text = "No instalado"
                 $TxtEstadoPauseOffice.Foreground = $brushInkDim
+                if ($RowPauseOffice) { $RowPauseOffice.BorderBrush = $brushLine }
                 $BtnTogglePauseOffice.IsEnabled = $false
-                $BtnTogglePauseOffice.Content = "Office no instalado"
+                $BtnTogglePauseOffice.Content = "No detectado"
             } else {
                 $BtnTogglePauseOffice.IsEnabled = $true
-                $TxtEstadoPauseOffice.Text = if ($ov.OfficePaused) { "Estado: Pausadas en segundo plano" } else { "Estado: Actualización automática activa" }
+                $TxtEstadoPauseOffice.Text = if ($ov.OfficePaused) { "Pausado en fondo" } else { "Automático" }
                 $TxtEstadoPauseOffice.Foreground = if ($ov.OfficePaused) { $brushWarn } else { $brushOk }
+                if ($RowPauseOffice) { $RowPauseOffice.BorderBrush = if ($ov.OfficePaused) { $brushGold } else { $brushLine } }
                 $BtnTogglePauseOffice.Tag = (-not [bool]$ov.OfficePaused)
-                $BtnTogglePauseOffice.Content = if ($ov.OfficePaused) { "Reactivar actualizaciones de Office" } else { "Pausar actualizaciones de Office" }
+                $BtnTogglePauseOffice.Content = if ($ov.OfficePaused) { "Reactivar Office" } else { "Pausar Office" }
             }
         }
 
@@ -1350,6 +1377,13 @@ function Show-SysVanguardGui {
                 $pinnedEntries = @(Get-SoftwareCatalogWithStatus -IncludePins | Where-Object Fijado)
             }
 
+            if ($TxtBadgePinnedApps) {
+                $TxtBadgePinnedApps.Text = if ($pinnedEntries.Count -eq 1) { "1 fijado" } else { "$($pinnedEntries.Count) fijados" }
+                $TxtBadgePinnedApps.Foreground = if ($pinnedEntries.Count -gt 0) { $brushInfo } else { $brushInkDim }
+            }
+            if ($RowPinnedApps) {
+                $RowPinnedApps.BorderBrush = if ($pinnedEntries.Count -gt 0) { $brushInfo } else { $brushLine }
+            }
             $TxtEmptyPinnedApps.Visibility = if ($pinnedEntries.Count -eq 0) { 'Visible' } else { 'Collapsed' }
             foreach ($pp in $pinnedEntries) {
                 $rowGrid = New-Object System.Windows.Controls.Grid

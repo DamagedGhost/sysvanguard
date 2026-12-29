@@ -156,6 +156,56 @@
             </Setter>
         </Style>
 
+        <!-- Expander tactico compacto (colapsado por defecto para detalles de riesgo y reversion) -->
+        <Style x:Key="DetailExpander" TargetType="Expander">
+            <Setter Property="Foreground" Value="{DynamicResource inkDim}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <StackPanel>
+                            <ToggleButton x:Name="ExpToggle"
+                                          IsChecked="{Binding Path=IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                          Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                          HorizontalContentAlignment="Left" Padding="0,3,0,2">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock x:Name="Arrow" Text="▸" FontSize="11" Foreground="{DynamicResource gold}" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                                <ContentPresenter VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Arrow" Property="Text" Value="▾"/>
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource ink}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                                <ContentPresenter ContentSource="Header"/>
+                            </ToggleButton>
+                            <Border x:Name="ExpandSite" Visibility="Collapsed"
+                                    Background="{DynamicResource panel2}" BorderBrush="{DynamicResource line}" BorderThickness="1"
+                                    Padding="10,8" Margin="0,4,0,0">
+                                <ContentPresenter/>
+                            </Border>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Botones de icono en cabecera (Configuracion y Mas opciones) -->
         <Style x:Key="IconHeaderButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
@@ -837,131 +887,266 @@
                     </Grid>
                 </Border>
 
-                <Border Grid.Row="1" Background="{DynamicResource panel}" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="0" Padding="16">
+                <Border Grid.Row="1" Background="{DynamicResource panel}" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="0" Padding="16,14">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <!-- Tarjeta 1: Pausa temporal completa con vencimiento (Home y Pro) -->
-                            <Border Background="{DynamicResource bg}" BorderBrush="{DynamicResource gold}" BorderThickness="3,1,1,1" Padding="16,14" Margin="0,0,0,12">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" Margin="0,0,18,0">
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                            <TextBlock Text="Pausa temporal con reanudación automática" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}" VerticalAlignment="Center"/>
-                                            <Border Background="{DynamicResource panel2}" BorderBrush="{DynamicResource line}" BorderThickness="1" Padding="6,1" Margin="10,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock x:Name="TxtBadgePausaTotal" Text="Activas normalmente" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ok}"/>
-                                            </Border>
-                                        </StackPanel>
-                                        <TextBlock Text="Qué hace: detiene temporalmente las actualizaciones de Windows hasta la fecha elegida, manteniendo siempre activas y al día las firmas de protección de Windows Defender." FontSize="12" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,3"/>
-                                        <TextBlock Text="Riesgo: bajo, porque nunca deja el equipo sin parches de forma indefinida; al llegar la fecha, Windows vuelve a actualizar por su cuenta." FontSize="12" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,3"/>
-                                        <TextBlock Text="Cómo se revierte: sola al cumplirse el plazo elegido, o al instante con el botón Reanudar ahora." FontSize="12" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Width="215">
-                                        <ComboBox x:Name="CmbDiasPausaTotal" SelectedIndex="1" Margin="0,0,0,6">
-                                            <ComboBoxItem Content="7 días" Tag="7"/>
-                                            <ComboBoxItem Content="14 días (recomendado)" Tag="14"/>
-                                            <ComboBoxItem Content="21 días" Tag="21"/>
-                                            <ComboBoxItem Content="35 días (máximo seguro)" Tag="35"/>
-                                        </ComboBox>
-                                        <Button x:Name="BtnAplicarPausaTotal" Content="Pausar con fecha" Style="{StaticResource ActionButton}" Margin="0,0,0,4"/>
-                                        <Button x:Name="BtnReanudarUpdates" Content="Reanudar ahora" Style="{StaticResource SecondaryButton}" Margin="0"/>
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-
-                            <!-- Tarjeta 2: Pausa parcial (Solo Pro / Enterprise / Education) -->
-                            <Border x:Name="CardDeferFeature" Background="{DynamicResource bg}" BorderBrush="{DynamicResource info}" BorderThickness="3,1,1,1" Padding="16,14" Margin="0,0,0,12">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" Margin="0,0,18,0">
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                            <TextBlock Text="Pausa parcial: recibir seguridad y aplazar cambios grandes de versión" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}" VerticalAlignment="Center"/>
-                                            <Border Background="{DynamicResource panel2}" BorderBrush="{DynamicResource line}" BorderThickness="1" Padding="6,1" Margin="10,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock x:Name="TxtBadgeDeferFeature" Text="Inactivo" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
-                                            </Border>
-                                        </StackPanel>
-                                        <TextBlock x:Name="TxtAvisoHomeDefer" Visibility="Collapsed"
-                                                   Text="Disponible solo en ediciones Windows Pro, Enterprise o Education. En Windows Home Microsoft ignora esta opción; utiliza la pausa temporal con fecha de arriba (las firmas de Windows Defender siguen al día)."
-                                                   FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource warn}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                        <TextBlock Text="Qué hace: deja instalar normalmente los parches mensuales de seguridad y las firmas de Windows Defender, pero pospone saltos grandes de versión anual (por ejemplo pasar de 23H2 a 24H2)." FontSize="12" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,3"/>
-                                        <TextBlock Text="Riesgo: ninguno para la seguridad; puede mostrar en Windows Update el aviso informativo de opciones administradas por tu organización." FontSize="12" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,3"/>
-                                        <TextBlock Text="Cómo se revierte: pulsando Quitar aplazamiento se elimina la política y el equipo vuelve a recibir versiones anuales." FontSize="12" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Width="215">
-                                        <ComboBox x:Name="CmbDiasDeferFeature" SelectedIndex="1" Margin="0,0,0,6">
-                                            <ComboBoxItem Content="90 días" Tag="90"/>
-                                            <ComboBoxItem Content="180 días (recomendado)" Tag="180"/>
-                                            <ComboBoxItem Content="365 días (máximo)" Tag="365"/>
-                                        </ComboBox>
-                                        <Button x:Name="BtnAplicarDeferFeature" Content="Activar pausa parcial" Style="{StaticResource ActionButton}" Margin="0,0,0,4"/>
-                                        <Button x:Name="BtnQuitarDeferFeature" Content="Quitar aplazamiento" Style="{StaticResource SecondaryButton}" Margin="0"/>
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-
-                            <!-- Sub-tarjetas en 2 columnas: Drivers, Store, Office y Apps fijadas con WinGet Pin -->
-                            <Grid>
+                            <!-- SECCION 1: MODO DE WINDOWS UPDATE (3 tarjetas compactas lado a lado con codigo de color) -->
+                            <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="1. MODO DE WINDOWS UPDATE" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="Verde: normal/protegido  ·  Ámbar: pausado  ·  Cian: política Pro" FontSize="11" Foreground="{DynamicResource inkDim}" VerticalAlignment="Center"/>
+                            </Grid>
+
+                            <Grid Margin="0,0,0,16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
 
-                                <!-- Drivers -->
-                                <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="14,12" Margin="0,0,0,12">
-                                    <StackPanel>
-                                        <TextBlock Text="Evitar reemplazo automático de drivers" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}"/>
-                                        <TextBlock x:Name="TxtEstadoExcludeDrivers" Text="Estado: Inactivo" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}" Margin="0,3,0,6"/>
-                                        <TextBlock Text="Qué hace: impide que Windows Update cambie por su cuenta tus controladores de video, audio o red." FontSize="11.5" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,3"/>
-                                        <TextBlock Text="Riesgo: bajo; recuerda actualizar drivers importantes desde la web del fabricante." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,3"/>
-                                        <TextBlock Text="Cómo se revierte: con el botón inferior se restaura la descarga automática de drivers." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                                        <Button x:Name="BtnToggleExcludeDrivers" Content="Excluir drivers de Windows Update" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0"/>
-                                    </StackPanel>
+                                <!-- Tarjeta 1A: Modo Estandar (Automatico) -->
+                                <Border x:Name="CardModoEstandar" Grid.Column="0" Background="{DynamicResource bg}" BorderBrush="{DynamicResource ok}" BorderThickness="3,1,1,1" Padding="14,12">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid Grid.Row="0" Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="Estándar (Automático)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}" VerticalAlignment="Center"/>
+                                            <Border Grid.Column="1" Background="{DynamicResource panel2}" BorderBrush="{DynamicResource line}" BorderThickness="1" Padding="6,1" VerticalAlignment="Center">
+                                                <TextBlock x:Name="TxtBadgeModoEstandar" Text="Activo" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource ok}"/>
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock Grid.Row="1" Text="Windows instala parches mensuales de seguridad y mejoras de forma automática." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <Button Grid.Row="2" x:Name="BtnReanudarUpdates" Content="Restaurar modo estándar" Style="{StaticResource SecondaryButton}" Margin="0,0,0,6"/>
+                                        <Expander Grid.Row="3" Header="Ver detalles y riesgo" Style="{StaticResource DetailExpander}" IsExpanded="False">
+                                            <StackPanel>
+                                                <TextBlock Text="Qué hace: quita cualquier pausa temporal y devuelve Windows Update a su ciclo normal." FontSize="11.5" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                                <TextBlock Text="Impacto / Riesgo: ninguno; es el comportamiento nativo recomendado por Microsoft." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                                <TextBlock Text="Cómo se revierte: puedes volver a pausar con fecha en cualquier momento desde la tarjeta contigua." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Expander>
+                                    </Grid>
                                 </Border>
 
-                                <!-- Microsoft Store -->
-                                <Border Grid.Row="0" Grid.Column="2" Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="14,12" Margin="0,0,0,12">
-                                    <StackPanel>
-                                        <TextBlock Text="Actualizaciones automáticas de Microsoft Store" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}"/>
-                                        <TextBlock x:Name="TxtEstadoPauseStore" Text="Estado: Descarga automática" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}" Margin="0,3,0,6"/>
-                                        <TextBlock Text="Qué hace: evita que la Tienda de Windows descargue actualizaciones de apps en segundo plano." FontSize="11.5" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,3"/>
-                                        <TextBlock Text="Riesgo: bajo; puedes seguir actualizando tus apps manualmente dentro de Microsoft Store." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,3"/>
-                                        <TextBlock Text="Cómo se revierte: con el botón inferior vuelve la actualización automática normal." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                                        <Button x:Name="BtnTogglePauseStore" Content="Pausar descargas automáticas de Store" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0"/>
-                                    </StackPanel>
+                                <!-- Tarjeta 1B: Pausa temporal con vencimiento (Home y Pro) -->
+                                <Border x:Name="CardPausaTotal" Grid.Column="2" Background="{DynamicResource bg}" BorderBrush="{DynamicResource gold}" BorderThickness="3,1,1,1" Padding="14,12">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid Grid.Row="0" Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="Pausa temporal" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}" VerticalAlignment="Center"/>
+                                            <Border Grid.Column="1" Background="{DynamicResource panel2}" BorderBrush="{DynamicResource line}" BorderThickness="1" Padding="6,1" VerticalAlignment="Center">
+                                                <TextBlock x:Name="TxtBadgePausaTotal" Text="Inactiva" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock Grid.Row="1" Text="Congela Windows Update hasta la fecha elegida; las firmas de Windows Defender siguen al día." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <Grid Grid.Row="2" Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="6"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox x:Name="CmbDiasPausaTotal" Grid.Column="0" SelectedIndex="1" Margin="0">
+                                                <ComboBoxItem Content="7 días" Tag="7"/>
+                                                <ComboBoxItem Content="14 días (rec.)" Tag="14"/>
+                                                <ComboBoxItem Content="21 días" Tag="21"/>
+                                                <ComboBoxItem Content="35 días (máx.)" Tag="35"/>
+                                            </ComboBox>
+                                            <Button x:Name="BtnAplicarPausaTotal" Grid.Column="2" Content="Pausar" Style="{StaticResource ActionButton}" Margin="0" Padding="12,5"/>
+                                        </Grid>
+                                        <Expander Grid.Row="3" Header="Ver detalles y riesgo" Style="{StaticResource DetailExpander}" IsExpanded="False">
+                                            <StackPanel>
+                                                <TextBlock Text="Qué hace: aplica la pausa nativa con fecha límite UTC y asegura el canal MMPC directo para Windows Defender." FontSize="11.5" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                                <TextBlock Text="Impacto / Riesgo: bajo; nunca queda indefinido, al vencer el plazo Windows reanuda automáticamente." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                                <TextBlock Text="Cómo se revierte: sola al cumplirse la fecha, o al instante con 'Restaurar modo estándar'." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Expander>
+                                    </Grid>
                                 </Border>
 
-                                <!-- Microsoft Office -->
-                                <Border Grid.Row="1" Grid.Column="0" Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="14,12">
-                                    <StackPanel>
-                                        <TextBlock Text="Actualizaciones automáticas de Microsoft Office" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}"/>
-                                        <TextBlock x:Name="TxtEstadoPauseOffice" Text="Estado: Comprobando..." FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}" Margin="0,3,0,6"/>
-                                        <TextBlock Text="Qué hace: detiene las actualizaciones silenciosas en segundo plano de Word, Excel y Office Click-to-Run." FontSize="11.5" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,3"/>
-                                        <TextBlock Text="Riesgo: recuerda reactivarlo o actualizar desde Cuenta en Office periódicamente." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,3"/>
-                                        <TextBlock Text="Cómo se revierte: con el botón inferior restaura el estado original respaldado de Office." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                                        <Button x:Name="BtnTogglePauseOffice" Content="Pausar actualizaciones de Office" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0"/>
-                                    </StackPanel>
-                                </Border>
-
-                                <!-- Resumen de programas fijados (WinGet Pin) -->
-                                <Border Grid.Row="1" Grid.Column="2" Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="14,12">
-                                    <StackPanel>
-                                        <TextBlock Text="Programas con versión fijada (WinGet Pin)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}"/>
-                                        <TextBlock Text="Las aplicaciones fijadas desde la pestaña WinUtil no se sobrescriben al actualizar programas por lote:" FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,3,0,8"/>
-                                        <StackPanel x:Name="PanelPinnedApps"/>
-                                        <TextBlock x:Name="TxtEmptyPinnedApps" Text="Ningún programa tiene su versión fijada actualmente." FontSize="11.5" Foreground="{DynamicResource inkDim}"/>
-                                    </StackPanel>
+                                <!-- Tarjeta 1C: Solo seguridad / Aplazar versiones grandes (Solo Pro/Enterprise) -->
+                                <Border x:Name="CardDeferFeature" Grid.Column="4" Background="{DynamicResource bg}" BorderBrush="{DynamicResource info}" BorderThickness="3,1,1,1" Padding="14,12">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid Grid.Row="0" Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="Solo seguridad" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource ink}" VerticalAlignment="Center"/>
+                                            <Border Grid.Column="1" Background="{DynamicResource panel2}" BorderBrush="{DynamicResource line}" BorderThickness="1" Padding="6,1" VerticalAlignment="Center">
+                                                <TextBlock x:Name="TxtBadgeDeferFeature" Text="Inactivo" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                            </Border>
+                                        </Grid>
+                                        <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                                            <TextBlock x:Name="TxtAvisoHomeDefer" Visibility="Collapsed"
+                                                       Text="No disponible en Windows Home (Microsoft ignora esta GPO); usa Pausa temporal."
+                                                       FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource warn}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                            <TextBlock Text="Recibe parches mensuales de seguridad y aplaza saltos grandes de versión anual." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <Grid Grid.Row="2" Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="6"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="4"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox x:Name="CmbDiasDeferFeature" Grid.Column="0" SelectedIndex="1" Margin="0">
+                                                <ComboBoxItem Content="90 d" Tag="90"/>
+                                                <ComboBoxItem Content="180 d" Tag="180"/>
+                                                <ComboBoxItem Content="365 d" Tag="365"/>
+                                            </ComboBox>
+                                            <Button x:Name="BtnAplicarDeferFeature" Grid.Column="2" Content="Activar" Style="{StaticResource ActionButton}" Margin="0" Padding="10,5"/>
+                                            <Button x:Name="BtnQuitarDeferFeature" Grid.Column="4" Content="Quitar" Style="{StaticResource SecondaryButton}" Margin="0" Padding="8,5"/>
+                                        </Grid>
+                                        <Expander Grid.Row="3" Header="Ver detalles y riesgo" Style="{StaticResource DetailExpander}" IsExpanded="False">
+                                            <StackPanel>
+                                                <TextBlock Text="Qué hace: pospone upgrades anuales (ej. 24H2 a 25H2) sin detener parches mensuales ni Defender." FontSize="11.5" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                                <TextBlock Text="Impacto / Riesgo: ninguno para seguridad (solo Pro/Enterprise/Education). Puede mostrar aviso informativo de política." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                                <TextBlock Text="Cómo se revierte: pulsando 'Quitar' se elimina la política y el equipo vuelve a recibir versiones anuales." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Expander>
+                                    </Grid>
                                 </Border>
                             </Grid>
+
+                            <!-- SECCION 2: SUBSISTEMAS ADICIONALES (filas acordeon compactas colapsadas al entrar) -->
+                            <TextBlock Text="2. SUBSISTEMAS ADICIONALES (HAZ CLIC EN 'VER DETALLES' PARA RIESGOS Y REVERSIÓN)" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}" Margin="0,0,0,8"/>
+
+                            <!-- Fila 1: Drivers -->
+                            <Border x:Name="RowExcludeDrivers" Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="14,10" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <TextBlock Text="Evitar reemplazo automático de drivers" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ink}"/>
+                                            <TextBlock Text="Impide que Windows Update pise tus controladores de GPU, audio o red." FontSize="11.5" Foreground="{DynamicResource inkDim}"/>
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Background="{DynamicResource panel2}" BorderBrush="{DynamicResource line}" BorderThickness="1" Padding="8,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="TxtEstadoExcludeDrivers" Text="Automático" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                        </Border>
+                                        <Button x:Name="BtnToggleExcludeDrivers" Grid.Column="2" Content="Excluir drivers" Style="{StaticResource SecondaryButton}" MinWidth="175" Margin="0" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Expander Header="Ver detalles, riesgo y reversión" Style="{StaticResource DetailExpander}" IsExpanded="False" Margin="0,4,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="Qué hace: activa ExcludeWUDriversInQualityUpdate en políticas y configuración UX de Windows Update." FontSize="11.5" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                            <TextBlock Text="Impacto / Riesgo: bajo y muy recomendable para evitar que Windows sobreescriba drivers NVIDIA/AMD/Intel; recuerda actualizar drivers críticos desde el fabricante." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                            <TextBlock Text="Cómo se revierte: con el botón de la fila se restaura la descarga automática original." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Expander>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Fila 2: Microsoft Store -->
+                            <Border x:Name="RowPauseStore" Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="14,10" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <TextBlock Text="Actualizaciones automáticas de Microsoft Store" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ink}"/>
+                                            <TextBlock Text="Detiene descargas silenciosas de apps de la Tienda (incluye tareas InstallService en Windows Home)." FontSize="11.5" Foreground="{DynamicResource inkDim}"/>
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Background="{DynamicResource panel2}" BorderBrush="{DynamicResource line}" BorderThickness="1" Padding="8,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="TxtEstadoPauseStore" Text="Automático" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                        </Border>
+                                        <Button x:Name="BtnTogglePauseStore" Grid.Column="2" Content="Pausar Store" Style="{StaticResource SecondaryButton}" MinWidth="175" Margin="0" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Expander Header="Ver detalles, riesgo y reversión" Style="{StaticResource DetailExpander}" IsExpanded="False" Margin="0,4,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="Qué hace: establece AutoDownload=2 en registro y deshabilita las tareas programadas InstallService\ScanForUpdates y ScanForUpdatesAsUser para que funcione también en Windows 11 Home." FontSize="11.5" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                            <TextBlock Text="Impacto / Riesgo: bajo; evita picos de red/disco durante juegos o trabajo. Puedes abrir Microsoft Store y pulsar 'Obtener actualizaciones' manualmente cuando quieras." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                            <TextBlock Text="Cómo se revierte: con el botón de la fila se restauran las claves de registro y las dos tareas programadas." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Expander>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Fila 3: Microsoft Office -->
+                            <Border x:Name="RowPauseOffice" Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="14,10" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <TextBlock Text="Actualizaciones automáticas de Microsoft Office" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ink}"/>
+                                            <TextBlock Text="Pausa actualizaciones en segundo plano de Word, Excel y resto de Office Click-to-Run." FontSize="11.5" Foreground="{DynamicResource inkDim}"/>
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Background="{DynamicResource panel2}" BorderBrush="{DynamicResource line}" BorderThickness="1" Padding="8,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="TxtEstadoPauseOffice" Text="Comprobando..." FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                        </Border>
+                                        <Button x:Name="BtnTogglePauseOffice" Grid.Column="2" Content="Pausar Office" Style="{StaticResource SecondaryButton}" MinWidth="175" Margin="0" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Expander Header="Ver detalles, riesgo y reversión" Style="{StaticResource DetailExpander}" IsExpanded="False" Margin="0,4,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="Qué hace: establece UpdatesEnabled=False en Office ClickToRun\Configuration con respaldo previo." FontSize="11.5" Foreground="{DynamicResource ink}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                            <TextBlock Text="Impacto / Riesgo: bajo; conviene reactivarlo periódicamente o actualizar manualmente desde Archivo -> Cuenta en Office." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+                                            <TextBlock Text="Cómo se revierte: con el botón de la fila restaura el valor original respaldado." FontSize="11.5" Foreground="{DynamicResource inkDim}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Expander>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Fila 4: Programas con version fijada (WinGet Pin) -->
+                            <Border x:Name="RowPinnedApps" Background="{DynamicResource bg}" BorderBrush="{DynamicResource line}" BorderThickness="3,1,1,1" Padding="14,10">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <TextBlock Text="Programas con versión fijada (WinGet Pin)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ink}"/>
+                                            <TextBlock Text="Las apps fijadas desde la pestaña WinUtil no se sobrescriben al actualizar programas por lote." FontSize="11.5" Foreground="{DynamicResource inkDim}"/>
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Background="{DynamicResource panel2}" BorderBrush="{DynamicResource line}" BorderThickness="1" Padding="8,3" VerticalAlignment="Center">
+                                            <TextBlock x:Name="TxtBadgePinnedApps" Text="0 fijados" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource inkDim}"/>
+                                        </Border>
+                                    </Grid>
+                                    <Expander Header="Ver lista de programas fijados" Style="{StaticResource DetailExpander}" IsExpanded="False" Margin="0,4,0,0">
+                                        <StackPanel>
+                                            <StackPanel x:Name="PanelPinnedApps"/>
+                                            <TextBlock x:Name="TxtEmptyPinnedApps" Text="Ningún programa tiene su versión fijada actualmente." FontSize="11.5" Foreground="{DynamicResource inkDim}"/>
+                                        </StackPanel>
+                                    </Expander>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>

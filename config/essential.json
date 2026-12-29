@@ -369,7 +369,7 @@
                                                                              "foreach ($t in @(@{P=\"\\Microsoft\\Windows\\Application Experience\\\";N=\"Microsoft Compatibility Appraiser\"},@{P=\"\\Microsoft\\Windows\\Application Experience\\\";N=\"Microsoft Compatibility Appraiser Exp\"},@{P=\"\\Microsoft\\Windows\\Sustainability\\\";N=\"SustainabilityTelemetry\"},@{P=\"\\Microsoft\\Windows\\PerformanceTrace\\\";N=\"ShowFeedbackToast\"})) { Get-ScheduledTask -TaskPath $t.P -TaskName $t.N -ErrorAction SilentlyContinue | Enable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null }"
                                                                          ],
                                                           "CheckScript":  [
-                                                                              "$t = Get-ScheduledTask -TaskPath \u0027\\Microsoft\\Windows\\Application Experience\\\u0027 -TaskName \u0027Microsoft Compatibility Appraiser\u0027 -ErrorAction SilentlyContinue; return ($null -ne $t -and $t.State -eq \u0027Disabled\u0027)"
+                                                                              "$tasks = @(@(\u0027Microsoft Compatibility Appraiser\u0027, \u0027Microsoft Compatibility Appraiser Exp\u0027) | ForEach-Object { Get-ScheduledTask -TaskPath \u0027\\Microsoft\\Windows\\Application Experience\\\u0027 -TaskName $_ -ErrorAction SilentlyContinue } | Where-Object { $_ }); return ($tasks.Count -gt 0 -and @($tasks | Where-Object { $_.State -ne \u0027Disabled\u0027 }).Count -eq 0)"
                                                                           ],
                                                           "requiere_reinicio":  false
                                                       }

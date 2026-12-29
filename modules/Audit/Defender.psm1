@@ -103,15 +103,19 @@ function Invoke-DefenderScan {
             $catalogo    = @(Get-MpThreat -ErrorAction SilentlyContinue)
 
             if ($detecciones.Count -gt 0) {
-                # ThreatStatusID: 2=Cleaned, 3=Quarantined, 4=Removed, 6=Blocked -> Ya mitigadas/historicas
-                # 1=Detected, 5=Allowed, 102..107=RemediationFailed -> Activas / requieren atencion
+                # ThreatStatusID: 2=Cleaned, 3=Quarantined, 4=Removed, 6=Blocked, 8=NoStatus/CleanedOnReboot -> Ya mitigadas/historicas
+                # 1=Detected, 5=Allowed, 102..107=RemediationFailed -> Solo se consideran activas si Get-MpThreat no las marca IsActive=$false
+                # y la accion no fue completada con exito (evita falsos positivos con historial antiguo de Defender).
                 foreach ($d in $detecciones) {
                     $statusId = if ($null -ne $d.ThreatStatusID) { [int]$d.ThreatStatusID } else { 1 }
-                    if ($statusId -in @(2, 3, 4, 6)) {
+                    $info = if ($catalogo.Count -gt 0) { $catalogo | Where-Object { $_.ThreatID -eq $d.ThreatID } | Select-Object -First 1 } else { $null }
+                    $isInactiveInCatalog = ($null -ne $info -and $null -ne $info.IsActive -and $info.IsActive -eq $false)
+                    $isRemediatedStatus  = ($statusId -in @(2, 3, 4, 6, 8)) -or ($d.ActionSuccess -eq $true -and $statusId -ne 1)
+
+                    if ($isInactiveInCatalog -or $isRemediatedStatus) {
                         $resueltasCount++
                         continue
                     }
-                    $info = if ($catalogo.Count -gt 0) { $catalogo | Where-Object { $_.ThreatID -eq $d.ThreatID } | Select-Object -First 1 } else { $null }
                     $threats += [PSCustomObject]@{
                         Proceso   = $d.ProcessName
                         Nombre    = if ($info) { $info.ThreatName } else { "Desconocido (ID $($d.ThreatID))" }
